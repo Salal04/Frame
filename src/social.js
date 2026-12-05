@@ -2,7 +2,8 @@
 import * as G from './drive.js'
 import * as P from './playlist.js'
 import { byOrder } from './config.js'
-import { withDefaults, snapshotVideo, planReschedule, applyPatch } from './socialPlan.js'
+import { withDefaults, snapshotVideo, planReschedule, applyPatch, cloneForChannel, existingKeys, dupKey } from './socialPlan.js'
+import { syncLegacy } from './channels.js'
 const { api, find, upload, getToken, enc, D, now } = G
 const auth = () => ({ Authorization: `Bearer ${getToken()}` })
 
@@ -30,7 +31,8 @@ export async function loadSocial(w) {
   w.social.timezone = cfg.timezone
   return { fileId: file || await writeJson(w.social.folderId, 'social_config.json', cfg), cfg }
 }
-export async function saveSocial(w, s, cfg) { w.social.timezone = cfg.timezone; s.fileId = await writeJson(w.social.folderId, 'social_config.json', cfg, s.fileId); s.cfg = cfg }
+// channels are also mirrored into the old single-channel fields (first channel of each platform), so an older backend keeps working
+export async function saveSocial(w, s, cfg) { cfg = syncLegacy(cfg); w.social.timezone = cfg.timezone; s.fileId = await writeJson(w.social.folderId, 'social_config.json', cfg, s.fileId); s.cfg = cfg }
 
 // ---------- backend_requests.json: the backend writes here when it needs something ----------
 // { "requests": [ { "id": "yt-token", "platform": "youtube", "message": "YouTube refused the saved login. Connect it again.", "at": "..." } ] }
@@ -89,6 +91,12 @@ export async function uploadThumb(w, file) {
   const dir = await G.ensureFolder('Thumbnails', w.social.folderId)
   const ext = file.name.includes('.') ? file.name.split('.').pop() : 'png'
   return (await upload(new File([file], `thumb-${Date.now().toString(36)}.${ext}`, { type: file.type }), dir.id)).webViewLink
+}
+// the same upload, same day, on another channel of the same platform (what the user typed in the review window is kept)
+export async function copyToChannel(w, date, item, ch) {
+  const clone = cloneForChannel(item, ch)
+  if (existingKeys(await loadDays(w)).has(dupKey(clone))) throw new Error(`${ch.label} already has this upload planned.`)
+  await addEntries(w, [{ date, item: clone }])
 }
 export const removeItem = (w, date, id) => mutateDay(w, date, d => ({ ...d, items: d.items.filter(i => i.id !== id) }))
 

@@ -13,7 +13,7 @@ const ICON = { ok: '✓', info: 'ℹ', warn: '⚠', bad: '✕' }
 const FOLD = { instagram: 125, tiktok: 100, facebook: 140 }   // characters people see before “more”
 
 export const headline = it => it.platform === 'youtube' ? (it.title || it.video?.title || '') : ((it.caption || '').split('\n')[0].slice(0, 80) || it.video?.title || '')
-export const labelOf = it => { const Pf = X.platformOf(it.platform); return it.kind === 'video' ? `${Pf.name} video` : `${Pf.name} ${Pf.reelName.toLowerCase()} ${it.reel?.flex === 'auto' ? '(backend decides how many)' : X.reelNo(it.reel)}` }
+export const labelOf = it => { const Pf = X.platformOf(it.platform), who = it.channel?.label || Pf.name; return it.kind === 'video' ? `${who} · video` : `${who} · ${Pf.reelName.toLowerCase()} ${it.reel?.flex === 'auto' ? '(backend decides how many)' : X.reelNo(it.reel)}` }
 
 export function IssueChip({ list }) {
   const bad = list.filter(x => x.level === 'bad'), warn = list.filter(x => x.level === 'warn'), n = bad.length + warn.length
@@ -159,7 +159,7 @@ export default function Review({ w, item, date, cfg, vids, connected, mode, nav,
   }, [f.tags.join('|'), item.video?.title])
   const addDefaultHashtags = key => { const h = (pc.hashtags || '').trim(); if (h && !f[key].includes(h)) set(key)(`${f[key].replace(/\s+$/, '')}\n\n${h}`) }
 
-  const who = yt ? (cfg.accounts.youtube.channel_title || 'Your channel') : (pc.channel_name || `Your ${item.platform === 'facebook' ? 'page' : 'account'}`)
+  const who = item.channel?.label || (yt ? (cfg.accounts.youtube.channel_title || 'Your channel') : (pc.channel_name || `Your ${item.platform === 'facebook' ? 'page' : 'account'}`))
   const text = yt ? f.title : f.caption, fold = FOLD[item.platform] || 150, shown = text.slice(0, fold), hidden = text.slice(fold)
   const over = ratio => ratio < .6 && reel && <>
     {f.partLabel && <span className="rv-part">{X.partText(item.reel)}</span>}

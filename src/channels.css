@@ -1,0 +1,24 @@
+/* Channels: dots, matrix, cards. Uses the colours the app already has. */
+.chn-dot,.chn-tag i,.chn-col i,.chn-chip i{display:inline-block;width:12px;height:12px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(255,255,255,.8)}
+.chn-tag{display:inline-flex;gap:8px;align-items:center;min-width:210px;font-weight:600}.chn-tag small,.chn-col small{color:var(--mute);font-weight:500}
+.chn-card{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid rgba(112,96,185,.18)}.chn-card:first-of-type{border-top:0}
+.chn-card .grow{flex:1;min-width:200px}.chn-card input{margin:0}.chn-card .xtra{width:170px}.chn-card select{margin:0;width:auto}
+.chn-scroll{overflow-x:auto;margin:8px 0}
+.chn-matrix{border-collapse:separate;border-spacing:0;min-width:100%}
+.chn-matrix th,.chn-matrix td{padding:6px 10px;text-align:center;border-bottom:1px solid rgba(112,96,185,.14)}
+.chn-matrix th:first-child,.chn-matrix td:first-child{text-align:left;position:sticky;left:0;background:var(--card,#fff);max-width:260px;z-index:1}
+.chn-matrix input[type=checkbox]{width:20px;height:20px;margin:0;cursor:pointer}
+.chn-col,.chn-row{background:none;border:0;box-shadow:none;padding:2px 4px;font:inherit;cursor:pointer;color:inherit;text-align:inherit}
+.chn-col{display:inline-flex;flex-direction:column;align-items:center;gap:3px;font-weight:700}.chn-col em{font-style:normal;color:#b0442a}
+.chn-row{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px;display:block}
+.chn-matrix tr.off td{opacity:.55}
+.chn-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center}
+.chn-chip{display:inline-flex;gap:7px;align-items:center;border:2px solid transparent;border-radius:999px;padding:3px 12px;background:rgba(112,96,185,.1);font:inherit;font-weight:600;cursor:pointer;color:inherit}
+.chn-chip.on{border-color:var(--accent,#6c5ce7);background:rgba(108,92,231,.14)}
+.chn-chip.dim{opacity:.6}
+.chn-mini{display:inline-flex;gap:6px;align-items:center;font-size:.82rem;font-weight:600;border-radius:999px;padding:1px 10px 1px 8px;background:rgba(112,96,185,.12);margin-right:6px}
+.chn-mini i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.chn-also{width:auto;max-width:150px;margin:0}
+.chn-found{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0}
+.chn-group{padding:10px 0;border-top:1px solid rgba(112,96,185,.18)}.chn-group:first-of-type{border-top:0}
+@media(max-width:760px){.chn-tag{min-width:0;flex:1 1 100%}.chn-card .xtra{width:100%}}

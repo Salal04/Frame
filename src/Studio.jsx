@@ -7,6 +7,7 @@ import { connectBackend } from './drive.js'
 import { EnginePicker } from './Engine.jsx'
 import Blocks from './Blocks.jsx'
 import { VoicePicker } from './VoiceLab.jsx'
+import ProjectChannels from './ProjectChannels.jsx'
 
 // ---------- one generic input: [path, label, type, hint, options] ----------
 function Field({ d, value, onChange }) {
@@ -30,7 +31,7 @@ const PS_GROUPS = [
   ['shape', 'Shape and length', ['aspect', 'minutes', 'scene_sec', 'chapter_min', 'max_scenes']],
   ['research', 'Web research', ['web_research']],
   ['quality', 'Quality and repairs', ['quality', 'retries', 'min_steps_per_sentence', 'allow_latex']]]
-export function ProjectSettings({ cfg, save, run, single }) {
+export function ProjectSettings({ cfg, save, run, single, w }) {
   const [d, setD] = useState(cfg), put = (k, v) => setD(x => ({ ...x, [k]: v }))
   const field = k => { const f = PROJECT_FIELDS.find(x => x[0] === k); return !f || (single && k === 'description') ? null : <Field key={k} d={f} value={d[k]} onChange={v => put(k, v)} /> }
   const saveAll = () => run('Saving playlist settings…', async () => { await save(single ? { ...d, description: '' } : d); return true })
@@ -40,6 +41,7 @@ export function ProjectSettings({ cfg, save, run, single }) {
     ? { id, title, note: d.engine || 'auto', body: <EnginePicker engine={d.engine} fixed={d.engine_fixed} est={{ minutes: d.minutes, scene_sec: d.scene_sec, quality: d.quality, max_scenes: d.max_scenes, engine: d.engine }}
         onEngine={v => put('engine', v)} onFixed={v => put('engine_fixed', v)} /> }
     : { id, title, body: <div className="cols">{keys.map(field)}</div> })
+  if (w) items.push({ id: 'social', title: 'Social channels', note: { primary: 'first channel of each platform', all: 'every channel', pick: `${(d.social?.channels || []).length} chosen` }[d.social?.mode || 'primary'], body: <ProjectChannels w={w} value={d.social} onChange={v => put('social', v)} /> })
   return <section><p className="muted">Starting point for every video in {single ? 'Singles' : 'this playlist'}. A video row can override the main ones.{single && ' Singles have no shared description.'}</p>
     <Blocks items={items} save={saveAll} stamp={d} />
     <p className="hint">Each block saves the whole settings file (project_config.json), so “Save &amp; next” keeps everything you changed so far.</p></section>

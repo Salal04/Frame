@@ -102,6 +102,7 @@ export const PROJECT_DEFAULTS = {
   voice: 'Kore', tts_style: 'calm, clear and friendly, like a good teacher', tts_engine: 'auto',
   tts_model: '', tts_strict: false, cloud_voices: '',
   engine: 'auto', engine_fixed: false, web_research: true,
+  social: { mode: 'primary', channels: [] },   // which social channels this project's videos go to by default (mode: primary | all | pick). Changeable per upload batch in Social > Videos.
   scene_sec: 15, chapter_min: 2, min_steps_per_sentence: 2, max_scenes: 60, quality: 'medium', retries: 2, allow_latex: false,
   thumb: { templateId: '', templateName: '', templateLink: '', font: 'Fredoka', size: 110, color: '#ffffff', stroke: '#2a2550', align: 'left', x: 6, y: 50, maxWidth: 58, shade: true },
 }

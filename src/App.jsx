@@ -168,7 +168,7 @@ function Playlist({ w, p, run, back, single, onEdit, onGuided, onVoices }) {
       {tab === 'videos' && <Videos single={single} p={p} g={w.g.cfg} cfg={cfg} name={p.name} rows={rows} setRows={setRows} run={run} gotoThumb={r => { setFocus(r); setTab('thumb') }} gotoEdit={r => onEdit(p, r)} gotoGuided={r => onGuided(p, r, cfg)} />}
       {tab === 'narrator' && <Narrator cfg={cfg} save={save} g={w.g.cfg} run={run} onVoices={onVoices} />}
       {tab === 'thumb' && <ThumbStudio focus={focus} p={p} cfg={cfg} save={save} rows={rows} setRows={setRows} run={run} />}
-      {tab === 'settings' && <ProjectSettings single={single} cfg={cfg} save={save} run={run} />}
+      {tab === 'settings' && <ProjectSettings single={single} cfg={cfg} save={save} run={run} w={w} />}
       {tab === 'assets' && <GlobalAssets p={p} run={run} />}
       <div className="row"><a className="ghost" target="_blank" rel="noreferrer" href={`https://drive.google.com/drive/folders/${p.folderId}`}>Open folder</a></div></>}
   </main>

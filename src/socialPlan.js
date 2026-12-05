@@ -7,6 +7,7 @@
 //
 // The frontend decides the DAY and the ORDER. The exact time of day is left to the backend ("time": "auto").
 import { thumbnailFor, descriptionFor, mergeDeep, csv, normAspect } from './config.js'
+import { ensureChannels, chanOf } from './channels.js'
 
 export const PLATFORMS = [
   { id: 'youtube', name: 'YouTube', via: 'YouTube API', hasVideo: true, reelName: 'Shorts' },
@@ -41,6 +42,8 @@ export const partText = r => `Part ${r?.flex ? r.part : `${r?.part}/${r?.of}`}`
 export const sourceNote = r => !r ? '' : r.source === 'parts' ? ' · from chosen parts' : r.source === 'auto' ? ' · backend picks the moments' : ''
 
 export const SOCIAL_DEFAULTS = {
+  channels: [],   // one record per channel (see channels.js). Old single-channel configs are turned into channels on load.
+  groups: [],     // named sets of channels
   timezone: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Karachi' } catch { return 'Asia/Karachi' } })(),
   accounts: {
     youtube: { refresh_token: '', channel_id: '', channel_title: '', connected_at: '' },
@@ -64,7 +67,7 @@ export const SOCIAL_DEFAULTS = {
 export const YT_CATEGORIES = [['27', 'Education'], ['28', 'Science & Technology'], ['22', 'People & Blogs'], ['24', 'Entertainment'], ['26', 'Howto & Style'], ['25', 'News & Politics']]
 // Which Buffer key a platform publishes through (the backend must use the same rule).
 export const bufferAccount = (cfg, pf) => { const b = cfg.accounts.buffer; return b[pf]?.api_key ? b[pf] : b }
-export const withDefaults = cfg => mergeDeep(SOCIAL_DEFAULTS, cfg || {})
+export const withDefaults = cfg => ensureChannels(mergeDeep(SOCIAL_DEFAULTS, cfg || {}))
 
 // ---------------------------------------------------------------- dates (a "day" is a plain YYYY-MM-DD in the user's time zone)
 const pad = n => String(n).padStart(2, '0')
@@ -90,6 +93,7 @@ export function snapshotVideo(d, r) {
     title: r.title, description: descriptionFor(d.cfg, r), minutes: +r.minutes || +d.cfg.minutes || 0, language: r.language || d.cfg.language || '',
     output: r.output || '', file_id: fid, status: r.status, thumbnail: thumbnailFor(d.cfg, r),
     aspect: normAspect(r.aspect) || normAspect(d.cfg.aspect) || '16:9',   // shape of the finished video (used by the review preview)
+    social: d.cfg.social || null,   // the project's default channels (see channels.js routeFor)
   }
 }
 export const isReady = v => !!v.output
@@ -112,18 +116,20 @@ export function parseRanges(text) {
 // ---------------------------------------------------------------- items
 const fill = (t, o) => String(t || '').replace(/\{(\w+)\}/g, (_, k) => o[k] ?? '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
 const newId = () => (globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`).replace(/-/g, '').slice(0, 10)
-export const dupKey = it => [it.video?.key, it.platform, it.kind, it.reel?.part || 0].join('|')
+export const dupKey = it => [it.video?.key, it.platform, chanOf(it), it.kind, it.reel?.part || 0].join('|')
 
 const captionOf = (pc, kind) => (kind === 'video' ? pc.videoCaption : pc.reelCaption) ?? pc.caption ?? ''
 
-function makeItem(platform, kind, v, cfg, reel) {
-  const pc = cfg.platforms[platform], isYt = platform === 'youtube', P = platformOf(platform)
+function makeItem(platform, kind, v, cfg, reel, ch) {
+  // a channel may bring its own hashtags and (YouTube) visibility; everything else comes from the platform settings
+  const pc = { ...cfg.platforms[platform], ...(ch?.hashtags ? { hashtags: ch.hashtags } : {}), ...(platform === 'youtube' && ch?.privacy ? { privacy: ch.privacy } : {}) }, isYt = platform === 'youtube', P = platformOf(platform)
   const flex = reel?.flex || ''   // '' = fixed count; 'max' = up to N; 'auto' = the backend decides
   // The total is unknown for a flexible reel, so "/{parts}" is dropped. With 'auto' the backend also fills in {part}.
   const T = s => flex ? String(s || '').replace(/\s*\/\s*\{parts\}/g, '') : s
   const ctx = { title: v.title, description: v.description, project: v.single ? '' : v.project, part: flex === 'auto' ? '{part}' : reel?.part ?? '', parts: flex ? '' : reel?.of ?? '', hashtags: pc.hashtags || '' }
   return {
-    id: newId(), platform, kind, order: 0, status: 'Planned', time: 'auto',   // time "auto" = the backend picks the time of day
+    id: newId(), platform, kind, order: 0, status: 'Planned', time: 'auto',
+    channel: ch ? { id: ch.id, label: ch.label || '', color: ch.color || '' } : null,   // WHICH channel of the platform (the backend looks the login up by this id in social_config.json)   // time "auto" = the backend picks the time of day
     video: { key: v.key, project: v.project, project_id: v.projectId, single: v.single, row: v.row, title: v.title, output: v.output, file_id: v.file_id, minutes: v.minutes, language: v.language, aspect: v.aspect || '16:9' },
     reel: reel || null,
     thumbnail: P.hasVideo && kind === 'video' ? v.thumbnail : null,   // YouTube and Facebook complete videos get the thumbnail
@@ -131,33 +137,41 @@ function makeItem(platform, kind, v, cfg, reel) {
     description: isYt ? fill(kind === 'video' ? pc.videoDescription : T(pc.reelDescription), ctx) : '',
     caption: isYt ? '' : fill(T(captionOf(pc, kind)), ctx),
     // format tells the backend what to post: "video" = a normal (landscape) video post, "reel" = a vertical reel
-    publish: isYt ? { privacy: pc.privacy, category: pc.category, made_for_kids: !!pc.madeForKids, tags: csv(pc.tags) } : { via: 'buffer', channel_id: pc.channel_id || '', format: kind },
+    publish: isYt ? { privacy: pc.privacy, category: pc.category, made_for_kids: !!pc.madeForKids, tags: csv(pc.tags), channel_ref: ch?.id || '', channel_id: ch?.channel_id || '' } : { via: 'buffer', channel_id: ch?.channel_id || pc.channel_id || '', channel_ref: ch?.id || '', format: kind },
     result: { link: '', at: '', error: '', attempts: 0 }, moved_from: [],
   }
 }
 
-// How many items each platform already has on each day (a missed item no longer holds a slot).
-export function loadOf(days, platform) {
+// How many items one CHANNEL already has on each day (a missed item no longer holds a slot).
+export function loadOf(days, chId) {
   const load = {}
-  Object.entries(days).forEach(([d, v]) => (v.items || []).forEach(i => { if (i.platform === platform && effStatus(i, d) !== 'Missed' && i.status !== 'Failed' && i.status !== 'Skipped') load[d] = (load[d] || 0) + 1 }))
+  Object.entries(days).forEach(([d, v]) => (v.items || []).forEach(i => { if (chanOf(i) === chId && effStatus(i, d) !== 'Missed' && i.status !== 'Failed' && i.status !== 'Skipped') load[d] = (load[d] || 0) + 1 }))
   return load
 }
 
-// plan = { videos (in the order the user chose), start, gap, targets, reels, days }
-//   Complete video (YouTube, Facebook): on its own day = start + (video number x gap) + offset.
-//   Reels: one queue per platform, in the chosen order (all parts of video 1, then video 2 ...), `perDay` a day,
-//   starting at start + offset and skipping days that already hold `perDay` items of that platform.
+// plan = { videos (in the order the user chose), start, gap, channels, route, targets, stagger, reels, days }
+//   route   = { videoKey: [channelId] }  which channels each video goes to (the project default, changed by hand in the planner)
+//   targets = { channelId: { video, reel, offset, perDay } }  what each channel gets and when it starts
+//   Complete video (YouTube, Facebook): on its own day = start + (this channel's video number x gap) + offset + (channel rank x stagger).
+//   Reels: one queue per CHANNEL, in the chosen order (all parts of video 1, then video 2 ...), `perDay` a day,
+//   starting at start + offset and skipping days that already hold `perDay` items of that channel.
+//   Stagger: when the same video goes to several channels of ONE platform, the 2nd channel starts `stagger` days after the 1st, and so on.
 // Returns [{ date, item }] plus what was left out. Nothing is written here.
-export function buildEntries({ videos, start, gap, targets, reels, cfg, existing = new Set(), days = {} }) {
+export function buildEntries({ videos, start, gap, channels, route = {}, targets = {}, stagger = 0, reels, cfg, existing = new Set(), days = {} }) {
   if (!validDay(start)) throw new Error('Pick a start day.')
-  const entries = [], skipped = [], gapN = Math.max(0, Math.floor(+gap || 0))
-  const wantVideos = PLATFORMS.filter(P => P.hasVideo && targets[tkey(P.id, 'video')]?.on)
-  const wantReels = PLATFORMS.map(P => P.id).filter(p => targets[tkey(p, 'reel')]?.on)
+  const entries = [], skipped = [], gapN = Math.max(0, Math.floor(+gap || 0)), stg = Math.max(0, Math.floor(+stagger || 0))
+  const idsOf = v => route[v.key] || [], noRoute = videos.filter(v => !idsOf(v).length)
+  const used = channels.filter(c => videos.some(v => idsOf(v).includes(c.id)))
+  const tg = c => ({ video: true, reel: true, offset: 0, perDay: 1, ...(targets[c.id] || {}) })
+  const wantVideo = c => platformOf(c.platform)?.hasVideo && tg(c).video !== false
+  const wantReel = c => tg(c).reel !== false
+  const reelChans = used.filter(wantReel)
+  const rank = {}; { const n = {}; used.forEach(c => { rank[c.id] = n[c.platform] || 0; n[c.platform] = (n[c.platform] || 0) + 1 }) }
   // manual = one reel per range you write (exact). Otherwise: which part of the video (source) and how many reels (countMode).
   const manual = reels.cut === 'manual', source = manual ? 'ranges' : (reels.source || 'whole'), countMode = manual ? 'exact' : (reels.countMode || 'exact')
   const cut = !manual && (source === 'auto' || countMode === 'auto') && reels.cut === 'equal' ? 'auto' : reels.cut   // "equal parts" needs a number and fixed parts
   let ranges = null, srcRanges = null, count = Math.max(1, Math.floor(+reels.count || 1))
-  if (wantReels.length) {
+  if (reelChans.length) {
     if (manual) { ranges = parseRanges(reels.manual); if (!ranges.length) throw new Error('Write at least one time range, or choose another way to cut.'); count = ranges.length }
     else {
       if (source === 'parts') { srcRanges = parseRanges(reels.sourceText); if (!srcRanges.length) throw new Error('Write the parts of the video to use (like 0:30-3:00), or choose “Whole video”.') }
@@ -165,30 +179,38 @@ export function buildEntries({ videos, start, gap, targets, reels, cfg, existing
     }
   }
   const flex = countMode === 'exact' ? '' : countMode, slots = flex === 'auto' ? 1 : count   // 'auto': one batch per video, the backend splits it
-  const lane = {}   // per platform: where its reel queue stands
-  wantReels.forEach(p => { const t = targets[tkey(p, 'reel')]; lane[p] = { day: addDays(start, Math.max(0, Math.floor(+t.offset || 0))), per: Math.max(1, Math.floor(+t.perDay || 1)), load: loadOf(days, p) } })
+  const lane = {}   // per channel: where its reel queue stands
+  used.forEach(c => { const t = tg(c); lane[c.id] = { day: addDays(start, Math.max(0, Math.floor(+t.offset || 0)) + rank[c.id] * stg), per: Math.max(1, Math.floor(+t.perDay || 1)), load: loadOf(days, c.id), n: 0 } })
   const put = (date, item) => { const k = dupKey(item); if (existing.has(k)) { skipped.push(item); return false } existing.add(k); entries.push({ date, item }); return true }
-  videos.forEach((v, vi) => {
-    wantVideos.forEach(P => put(addDays(start, vi * gapN + Math.max(0, Math.floor(+targets[tkey(P.id, 'video')].offset || 0))), makeItem(P.id, 'video', v, cfg, null)))
-    wantReels.forEach(p => {
-      const L = lane[p]
+  videos.forEach(v => {
+    channels.filter(c => idsOf(v).includes(c.id)).forEach(c => {
+      const L = lane[c.id], t = tg(c)
+      if (wantVideo(c)) put(addDays(start, L.n * gapN + Math.max(0, Math.floor(+t.offset || 0)) + rank[c.id] * stg), makeItem(c.platform, 'video', v, cfg, null, c)); L.n++
+      if (!wantReel(c)) return
       for (let n = 1; n <= slots; n++) {
         const reel = { part: n, of: flex === 'auto' ? null : count, flex, max: flex === 'max' ? count : null, per_day: L.per, source, source_sec: srcRanges, cut, fit: reels.fit, part_label: !!reels.partLabel, range_sec: ranges ? ranges[n - 1] : null }
-        const item = makeItem(p, 'reel', v, cfg, reel)
+        const item = makeItem(c.platform, 'reel', v, cfg, reel, c)
         if (existing.has(dupKey(item))) { skipped.push(item); continue }
         while ((L.load[L.day] || 0) >= L.per) L.day = addDays(L.day, 1)
         put(L.day, item); L.load[L.day] = (L.load[L.day] || 0) + 1
       }
     })
   })
-  return { entries, skipped, count: slots }
+  return { entries, skipped, count: slots, noRoute }
+}
+
+// The same upload on another channel of the same platform (the "Also post to…" button). Edited text is kept.
+export function cloneForChannel(it, ch) {
+  const c = structuredClone(it)
+  return { ...c, id: newId(), order: 0, status: 'Planned', time: 'auto', channel: { id: ch.id, label: ch.label || '', color: ch.color || '' },
+    publish: { ...c.publish, channel_ref: ch.id, channel_id: ch.channel_id || '' }, result: { link: '', at: '', error: '', attempts: 0 }, moved_from: [] }
 }
 
 // ---------------------------------------------------------------- reading the day files
 export const effStatus = (it, date, today = todayISO()) => it.status === 'Planned' && date < today ? 'Missed' : it.status
-export function itemsOf(days, platform) {
+export function itemsOf(days, platform, chId = '') {
   const today = todayISO()
-  return Object.entries(days).flatMap(([date, d]) => (d.items || []).filter(i => i.platform === platform).map(item => ({ date, item, eff: effStatus(item, date, today) })))
+  return Object.entries(days).flatMap(([date, d]) => (d.items || []).filter(i => i.platform === platform && (!chId || chanOf(i) === chId)).map(item => ({ date, item, eff: effStatus(item, date, today) })))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.item.order || 0) - (b.item.order || 0))
 }
 export const byVideoKey = days => {
@@ -198,26 +220,26 @@ export const byVideoKey = days => {
 }
 export const existingKeys = days => new Set(Object.values(days).flatMap(d => (d.items || []).map(dupKey)))
 
-// One short line per platform+kind for a video: "TikTok reels 2/5 uploaded · 18–22 Oct"
+// One short line per channel+kind for a video: "YouTube · Frame Urdu complete video · 18 Oct"
 export function summarize(entries) {
   const g = {}
-  entries.filter(e => e.item.status !== 'Skipped').forEach(e => { const k = `${e.item.platform}:${e.item.kind}`; (g[k] ||= []).push(e) })
+  entries.filter(e => e.item.status !== 'Skipped').forEach(e => { const k = `${chanOf(e.item)}:${e.item.kind}`; (g[k] ||= []).push(e) })
   return Object.entries(g).map(([k, list]) => {
-    const [pf, kind] = k.split(':'), P = platformOf(pf), dates = list.map(x => x.date).sort()
+    const it = list[0].item, P = platformOf(it.platform), kind = it.kind, dates = list.map(x => x.date).sort(), lab = it.channel?.label
     const up = list.filter(x => x.eff === 'Uploaded').length, late = list.filter(x => x.eff === 'Missed' || x.eff === 'Failed').length
-    const what = kind === 'video' ? 'complete video' : P.reelName.toLowerCase()
+    const what = kind === 'video' ? 'complete video' : P.reelName.toLowerCase(), who = lab && lab !== P.name ? `${P.name} · ${lab}` : P.name
     const span = dates[0] === dates.at(-1) ? shortDay(dates[0]) : `${shortDay(dates[0])} to ${shortDay(dates.at(-1))}`
-    return { key: k, text: `${P.name} ${what}${kind === 'reel' ? ` ${up}/${list.length} uploaded` : up ? ' uploaded' : ''} · ${span}`, late, done: up === list.length }
+    return { key: k, text: `${who} ${what}${kind === 'reel' ? ` ${up}/${list.length} uploaded` : up ? ' uploaded' : ''} · ${span}`, late, done: up === list.length }
   })
 }
 
-// Move a set of missed/failed items to new days: `perDay` per day starting at `start`, counting what is already planned there.
-export function planReschedule(list, days, platform, start, perDay) {
-  const per = Math.max(1, Math.floor(+perDay || 1)), load = loadOf(days, platform)
-  let day = start; const out = []
+// Move a set of missed/failed items to new days: `perDay` per day per channel, starting at `start`, counting what is already planned there.
+export function planReschedule(list, days, _platform, start, perDay) {
+  const per = Math.max(1, Math.floor(+perDay || 1)), loads = {}, at = {}, out = []
   for (const e of list) {
+    const c = chanOf(e.item), load = loads[c] ||= loadOf(days, c); let day = at[c] || start
     while ((load[day] || 0) >= per) day = addDays(day, 1)
-    out.push({ ...e, to: day }); load[day] = (load[day] || 0) + 1
+    out.push({ ...e, to: day }); load[day] = (load[day] || 0) + 1; at[c] = day
   }
   return out
 }
@@ -244,7 +266,8 @@ export const applyPatch = (it, p) => ({
 export function checkItem(it, { connected = true, date = '', today = todayISO() } = {}) {
   const out = [], add = (level, text) => out.push({ level, text }), P = platformOf(it.platform), yt = it.platform === 'youtube', reel = it.kind === 'reel'
   it.video?.output ? add('ok', 'The finished video file is linked.') : add('bad', 'The finished video has no output file, so there is nothing to upload.')
-  connected ? add('ok', `${P.name} is connected.`) : add('warn', `${P.name} is not connected yet (see Setup). This item waits until it is.`)
+  const who = it.channel?.label && it.channel.label !== P.name ? `${P.name} · ${it.channel.label}` : P.name
+  connected ? add('ok', `${who} is connected.`) : add('warn', `${who} is not connected yet, or the channel was removed in Setup. This item waits until it is.`)
   if (date) date < today ? add('bad', `The day (${shortDay(date)}) has passed. Give it a new day.`) : add('ok', `Goes out on ${niceDay(date)}. The backend picks the time.`)
   if (yt) {
     const t = (it.title || '').trim(), d = it.description || '', tags = it.publish?.tags || []
