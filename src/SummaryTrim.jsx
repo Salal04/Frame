@@ -7,7 +7,7 @@ import { fmtT, parseT, summaryPart } from './config.js'
 // YouTube: official embedded player, "use current time" buttons. Drive video: Drive's preview player + sliders (Drive's player cannot report its time).
 // Whole video = empty start/end.  Saved columns: Start (s), End (s), Duration (s).
 let ytP
-const loadYT = () => ytP ||= new Promise(res => {
+export const loadYT = () => ytP ||= new Promise(res => {
   if (window.YT?.Player) return res(window.YT)
   const prev = window.onYouTubeIframeAPIReady; window.onYouTubeIframeAPIReady = () => { prev?.(); res(window.YT) }
   const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s)

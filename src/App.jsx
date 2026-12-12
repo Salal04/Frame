@@ -14,6 +14,7 @@ import Guide from './Guide.jsx'
 import Prompts from './Prompts.jsx'
 import Summary from './Summary.jsx'
 import Voices from './Voices.jsx'
+import Translate from './Translate.jsx'
 import { pushDraft, clearDraft } from './draft.js'
 import { createSession, loadSession, saveSession, SessionConflict } from './session.js'
 import { readLocal, useAutosave } from './autosave.js'
@@ -60,6 +61,7 @@ export default function App() {
     {view.t === 'guided' && <GuidedEditor w={w} run={run} p={view.p} r={view.r} cfg={view.cfg} onEdit={(p, r) => setView({ t: 'editor', p, r })} onSocial={key => setView({ t: 'social', pick: key })} />}
     {view.t === 'production' && <Production w={w} run={run} />}
     {view.t === 'summary' && <Summary w={w} run={run} />}
+    {view.t === 'translate' && <Translate w={w} run={run} />}
     {view.t === 'voices' && <Voices w={w} run={run} />}
     {view.t === 'social' && <Social key={view.pick || 'social'} w={w} run={run} pick={view.pick} />}
     {view.t === 'brand' && <Brand w={w} run={run} />}
@@ -74,7 +76,7 @@ export default function App() {
 
 // Main pages stay inline on desktop; everything else lives in the "More" dropdown.
 // On phones the inline links hide and one dropdown button (showing the current page) holds every page.
-const PRIMARY = [['home', 'Playlists'], ['singles', 'Singles'], ['production', 'Production'], ['summary', 'Summary'], ['editor', 'Editor'], ['social', 'Social']]
+const PRIMARY = [['home', 'Playlists'], ['singles', 'Singles'], ['production', 'Production'], ['summary', 'Summary'], ['translate', 'Translate'], ['editor', 'Editor'], ['social', 'Social']]
 const MORE = [['voices', 'My voices'], ['brand', 'Brand'], ['control', 'Control room'], ['reqs', 'Requirements'], ['scenes', 'Scenes'], ['prompts', 'Prompts'], ['guide', 'Guide']]
 
 function TopBar({ here, go, busy, rootId, onOut }) {
