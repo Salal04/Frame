@@ -3,6 +3,8 @@ import * as G from './drive.js'
 import * as T from './translate.js'
 import { VOICES, fmtT, parseT } from './config.js'
 import { loadYT } from './SummaryTrim.jsx'
+import ClipCutter from './ClipCutter.jsx'
+import * as P from './playlist.js'
 import './translate.css'
 
 const name = k => T.T_LANGS.find(l => l[0] === k)?.[1] || k
@@ -10,34 +12,31 @@ const Seg = ({ value, set, options }) => <div className="seg tabs">{options.map(
 const Check = ({ on, set, children }) => <label className="chk"><input type="checkbox" checked={on} onChange={e => set(e.target.checked)} />{children}</label>
 
 function Editor({ w, run, initial, close }) {
-  const [j, setJ] = useState(initial), [now, setNow] = useState(0), [dur, setDur] = useState(initial.video.seconds || 0), [from, setFrom] = useState(''), [to, setTo] = useState(''), [msg, setMsg] = useState('')
-  const box = useRef(), player = useRef(), v = j.video, yt = v.source === 'youtube', locked = T.LOCKED.includes(j.status)
+  const [j, setJ] = useState(initial), [now, setNow] = useState(0), [dur, setDur] = useState(initial.video.seconds || 0), [src, setSrc] = useState(''), [msg, setMsg] = useState('')
+  const box = useRef(), player = useRef(), ctl = useRef(null), v = j.video, yt = v.source === 'youtube', locked = T.LOCKED.includes(j.status)
   const put = (key, patch) => { setMsg(''); setJ(c => ({ ...c, [key]: { ...c[key], ...patch } })) }
   const set = patch => { setMsg(''); setJ(c => ({ ...c, ...patch })) }
   useEffect(() => {
-    let dead = false, tick
+    let dead = false, tick, url
     if (yt) loadYT().then(YT => {
       if (dead) return
       const d = document.createElement('div'); box.current.replaceChildren(d)
-      player.current = new YT.Player(d, { videoId: v.youtubeId, width: '100%', height: '100%', events: { onReady: e => setDur(Math.round(e.target.getDuration())) } })
-      tick = setInterval(() => setNow(player.current?.getCurrentTime?.() || 0), 400)
+      player.current = new YT.Player(d, { videoId: v.youtubeId, width: '100%', height: '100%', events: { onReady: e => {
+        const p = e.target; setDur(Math.round(p.getDuration()))
+        ctl.current = { seek: t => p.seekTo(t, true), play: () => p.playVideo(), pause: () => p.pauseVideo(), time: () => p.getCurrentTime() }
+      } } })
+      tick = setInterval(() => setNow(player.current?.getCurrentTime?.() || 0), 250)
     })
-    else G.api(`${G.D}/files/${v.fileId}?fields=videoMediaMetadata(durationMillis)`).then(r => !dead && setDur(Math.round((+r.videoMediaMetadata?.durationMillis || 0) / 1000))).catch(() => {})
-    return () => { dead = true; clearInterval(tick); player.current?.destroy?.() }
+    else P.fileBlobUrl(v.fileId).then(u => { url = u; if (!dead) setSrc(u) }).catch(() => !dead && setMsg('Could not load the video for preview. Close it and open it again.'))
+    return () => { dead = true; clearInterval(tick); ctl.current = null; player.current?.destroy?.(); if (url) URL.revokeObjectURL(url) }
   }, [])
-  const addPart = () => {
-    const s = parseT(from), e = parseT(to)
-    if (s === '' || e === '' || e <= s || (dur && e > dur)) return setMsg('Check the times: the end must be after the start and inside the video.')
-    if (j.parts.some(p => s < p.end && e > p.start)) return setMsg('This part overlaps one you already added.')
-    set({ parts: [...j.parts, { start: s, end: e }].sort((a, b) => a.start - b.start) }); setFrom(''); setTo('')
-  }
-  const total = j.parts.length ? j.parts.reduce((n, p) => n + p.end - p.start, 0) : dur
+  const ready = e => { const p = e.target; setDur(p.duration); ctl.current = { seek: t => { p.currentTime = t }, play: () => p.play(), pause: () => p.pause(), time: () => p.currentTime } }
   const nothing = !j.voice.enabled && j.captions.mode === 'off' && !j.banner.enabled && !j.metadata.title && !j.metadata.description && !j.metadata.thumbnailText
   const save = status => run('Saving translation settings…', async () => {
     if (!j.languages.length) return setMsg('Choose at least one language.')
     if (nothing) return setMsg('Turn on voice, captions, the title strip or title translation.')
     if (j.banner.enabled && !j.banner.text.trim()) return setMsg('Write the title strip text, or turn the strip off.')
-    setJ(await T.saveJob(w, { ...j, status, video: { ...v, seconds: dur } }))
+    setJ(await T.saveJob(w, { ...j, status, output: j.parts.length ? j.output || 'merge' : 'full', video: { ...v, seconds: dur } }))
     setMsg(status === 'Waiting' ? 'Sent. The backend can pick it up now.' : 'Saved as a draft.')
   })
   const { voice: vo, captions: c, banner: b, metadata: m } = j
@@ -45,19 +44,12 @@ function Editor({ w, run, initial, close }) {
     <button className="ghost sm" onClick={close}>← All videos</button>
     <h2>{v.title}</h2>
     <div className="tr-stage">
-      <div className="player">{yt ? <div ref={box} style={{ height: '100%' }} /> : <iframe title="Video preview" src={`https://drive.google.com/file/d/${v.fileId}/preview`} allowFullScreen />}</div>
+      <div className="player">{yt ? <div ref={box} style={{ height: '100%' }} /> : src ? <video src={src} controls playsInline onLoadedMetadata={ready} onTimeUpdate={e => setNow(e.target.currentTime)} /> : <p className="tr-load">Loading video…</p>}</div>
       {c.mode !== 'off' && <span className={`tr-cap ${c.position} ${c.size}`}>{c.mode === 'bilingual' ? 'Original line\nTranslated line' : 'Translated caption'}</span>}
       {b.enabled && <span className="tr-banner" style={{ background: b.color }}>{b.text || 'Your title here'}</span>}
     </div>
     <fieldset className="tr-form" disabled={locked}>
-      <section className="card"><h3>Which parts?</h3>
-        {dur > 0 && <div className="tr-film" aria-label="Selected parts">{j.parts.length ? j.parts.map(p => <i key={p.start} style={{ left: p.start / dur * 100 + '%', width: (p.end - p.start) / dur * 100 + '%' }} />) : <i style={{ left: 0, width: '100%' }} />}{yt && <u style={{ left: now / dur * 100 + '%' }} />}</div>}
-        <small className="muted">{j.parts.length ? 'Only the coloured parts are translated.' : 'The whole video is translated. Add parts to limit it.'} {total ? `Selected: ${fmtT(total)}.` : ''}</small>
-        <div className="row tight"><input value={from} onChange={e => setFrom(e.target.value)} placeholder="Start m:ss" aria-label="Start time" />{yt && <button type="button" className="ghost sm" onClick={() => setFrom(fmtT(Math.floor(now)))}>Mark start</button>}
-          <input value={to} onChange={e => setTo(e.target.value)} placeholder="End m:ss" aria-label="End time" />{yt && <button type="button" className="ghost sm" onClick={() => setTo(fmtT(Math.ceil(now)))}>Mark end</button>}
-          <button type="button" className="ghost sm" onClick={addPart}>Add part</button></div>
-        <div className="chips">{j.parts.map(p => <button type="button" className="chip" key={p.start} title="Remove" onClick={() => set({ parts: j.parts.filter(x => x !== p) })}>{fmtT(p.start)} to {fmtT(p.end)} ✕</button>)}</div>
-      </section>
+      <ClipCutter clips={j.parts} setClips={parts => set({ parts })} output={j.output || 'merge'} setOutput={output => set({ output })} dur={dur} now={now} ctl={ctl} locked={locked} />
       <section className="card"><h3>Languages</h3>
         <div className="chips">{T.T_LANGS.map(([k, l]) => <Check key={k} on={j.languages.includes(k)} set={on => set({ languages: on ? [...j.languages, k] : j.languages.filter(x => x !== k) })}>{l}</Check>)}</div>
         <div className="tr-field">Wording<Seg value={vo.wording} set={x => put('voice', { wording: x })} options={[['everyday', 'Everyday, keeps English tech words'], ['pure', 'Pure language'], ['formal', 'Formal'], ['kids', 'Simple, for kids']]} /></div>
