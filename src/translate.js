@@ -11,7 +11,8 @@ export const newJob = video => ({ id: 'tr-' + Date.now().toString(36), status: '
   voice: { enabled: true, name: 'Kore', tone: 'match the original speaker', wording: 'everyday', original: 'duck', duckPercent: 12, keepMusic: true, timing: 'fit' },
   captions: { mode: 'translated', burnIn: true, srt: true, position: 'bottom', size: 'medium' },
   banner: { enabled: false, text: '', autoTranslate: true, start: 0, seconds: 0, color: '#4560e6' },
-  metadata: { title: true, description: true, thumbnailText: false }, glossary: '', notes: '' })
+  metadata: { title: true, description: true, thumbnailText: false }, glossary: '', notes: '',
+  autodub: { enabled: false, edits: {} } })
 
 export async function listFrameVideos(w) {
   const projects = [...await G.listProjects(w), w.singles]
@@ -40,6 +41,14 @@ export async function saveJob(w, job) {
   const dir = await folder(w), name = `${job.id}.json`, old = await readJson(dir, name)
   if (LOCKED.includes(old.data?.status)) throw new Error('The backend is working on this job, so it cannot be changed now.')
   const data = { version: 1, ...job, updated: G.now() }
+  if (data.status === 'Waiting') { delete data.error; delete data.autodubSummary }   // messages of the previous run
   await writeJson(dir, name, data, old.file)
   return data
+}
+
+// Auto-dub master JSON written by the backend (same OAuth client, so drive.file can read it).
+export async function loadMaster(link) {
+  const id = String(link).match(/\/d\/([^/?]+)/)?.[1]
+  if (!id) throw new Error('That result has no readable Drive link.')
+  return G.api(`${G.D}/files/${id}?alt=media`)
 }

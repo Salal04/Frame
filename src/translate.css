@@ -18,3 +18,10 @@
 .tr-ruler{display:flex;justify-content:space-between;color:var(--mute)}
 .tr-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px;border-radius:16px}.tr-row.on{box-shadow:var(--in)}
 .tr-row input{flex:1;min-width:130px}.tr-row input.t{flex:0;min-width:0;width:74px}
+.tr-results{margin-top:22px;overflow-wrap:anywhere}
+.tr-lines{display:grid;gap:12px;max-height:520px;overflow:auto;padding:4px}
+.tr-person,.tr-line{display:grid;gap:8px;padding:12px;border-radius:16px;box-shadow:var(--in)}
+.tr-line.off textarea{opacity:.5;text-decoration:line-through}
+.tr-line textarea{width:100%}
+.tr-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row .ghost.on{box-shadow:var(--in)}

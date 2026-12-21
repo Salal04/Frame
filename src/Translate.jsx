@@ -4,6 +4,7 @@ import * as T from './translate.js'
 import { VOICES, fmtT, parseT } from './config.js'
 import { loadYT } from './SummaryTrim.jsx'
 import ClipCutter from './ClipCutter.jsx'
+import DubReview from './DubReview.jsx'
 import * as P from './playlist.js'
 import './translate.css'
 
@@ -31,6 +32,8 @@ function Editor({ w, run, initial, close }) {
     return () => { dead = true; clearInterval(tick); ctl.current = null; player.current?.destroy?.(); if (url) URL.revokeObjectURL(url) }
   }, [])
   const ready = e => { const p = e.target; setDur(p.duration); ctl.current = { seek: t => { p.currentTime = t }, play: () => p.play(), pause: () => p.pause(), time: () => p.currentTime } }
+  const multi = !!j.autodub?.enabled
+  const setMulti = on => { setMsg(''); setJ(c => ({ ...c, autodub: { ...c.autodub, enabled: on }, voice: on && c.voice.timing === 'extend' ? { ...c.voice, timing: 'fit' } : c.voice })) }
   const nothing = !j.voice.enabled && j.captions.mode === 'off' && !j.banner.enabled && !j.metadata.title && !j.metadata.description && !j.metadata.thumbnailText
   const save = status => run('Saving translation settings…', async () => {
     if (!j.languages.length) return setMsg('Choose at least one language.')
@@ -48,7 +51,13 @@ function Editor({ w, run, initial, close }) {
       {c.mode !== 'off' && <span className={`tr-cap ${c.position} ${c.size}`}>{c.mode === 'bilingual' ? 'Original line\nTranslated line' : 'Translated caption'}</span>}
       {b.enabled && <span className="tr-banner" style={{ background: b.color }}>{b.text || 'Your title here'}</span>}
     </div>
+    {(j.error || j.autodubSummary || j.outputs?.length > 0) && <section className="card tr-results"><h3>Results</h3>
+      {j.error && <p className="note" role="alert">{j.error}</p>}
+      {j.autodubSummary && <small className="muted">{j.autodubSummary}</small>}
+      {j.outputs?.map(o => <a key={o.link + o.name} href={o.link} target="_blank" rel="noreferrer">{o.name}</a>)}
+    </section>}
     <fieldset className="tr-form" disabled={locked}>
+      {multi && <DubReview outputs={j.outputs} edits={j.autodub.edits || {}} setEdits={edits => set({ autodub: { ...j.autodub, edits } })} />}
       <ClipCutter clips={j.parts} setClips={parts => set({ parts })} output={j.output || 'merge'} setOutput={output => set({ output })} dur={dur} now={now} ctl={ctl} locked={locked} />
       <section className="card"><h3>Languages</h3>
         <div className="chips">{T.T_LANGS.map(([k, l]) => <Check key={k} on={j.languages.includes(k)} set={on => set({ languages: on ? [...j.languages, k] : j.languages.filter(x => x !== k) })}>{l}</Check>)}</div>
@@ -58,12 +67,14 @@ function Editor({ w, run, initial, close }) {
       <section className="card"><h3>Voice</h3>
         <Check on={vo.enabled} set={x => put('voice', { enabled: x })}>Translate the voice</Check>
         {vo.enabled && <>
-          <label>Narrator<select value={vo.name} onChange={e => put('voice', { name: e.target.value })}>{VOICES.map(([n, t, d]) => <option key={n} value={n}>{n}: {t}, {d}</option>)}</select></label>
-          <label>Tone<input value={vo.tone} onChange={e => put('voice', { tone: e.target.value })} /></label>
+          <div className="tr-field">Who is speaking?<Seg value={multi ? 'multi' : 'one'} set={x => setMulti(x === 'multi')} options={[['one', 'One narrator voice'], ['multi', 'A voice for each speaker']]} /></div>
+          {multi ? <small className="muted">The backend finds each speaker, gives each one their own voice and keeps the original timing. You can correct names, voices and lines after the first run.</small> : <>
+            <label>Narrator<select value={vo.name} onChange={e => put('voice', { name: e.target.value })}>{VOICES.map(([n, t, d]) => <option key={n} value={n}>{n}: {t}, {d}</option>)}</select></label>
+            <label>Tone<input value={vo.tone} onChange={e => put('voice', { tone: e.target.value })} /></label></>}
           <div className="tr-field">Original voice<Seg value={vo.original} set={x => put('voice', { original: x })} options={[['duck', 'Keep quietly underneath'], ['remove', 'Remove']]} /></div>
           {vo.original === 'duck' && <label>Original volume {vo.duckPercent}%<input type="range" min="3" max="40" value={vo.duckPercent} onChange={e => put('voice', { duckPercent: +e.target.value })} /></label>}
-          <div className="tr-field">If the translation runs longer<Seg value={vo.timing} set={x => put('voice', { timing: x })} options={[['fit', 'Speak a bit faster'], ['shorten', 'Shorten the sentence'], ['extend', 'Hold the picture']]} /></div>
-          <Check on={vo.keepMusic} set={x => put('voice', { keepMusic: x })}>Keep background music and sounds</Check>
+          <div className="tr-field">If the translation runs longer<Seg value={vo.timing} set={x => put('voice', { timing: x })} options={[['fit', 'Speak a bit faster'], ['shorten', 'Shorten the sentence'], ...(multi ? [] : [['extend', 'Hold the picture']])]} /></div>
+          {!multi && <Check on={vo.keepMusic} set={x => put('voice', { keepMusic: x })}>Keep background music and sounds</Check>}
         </>}
       </section>
       <section className="card"><h3>Text on the video</h3>
