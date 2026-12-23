@@ -62,7 +62,7 @@ export default function DubReview({ outputs, edits, setEdits }) {
           <div className="tr-head"><small>{fmtT(d.start)}</small>
             <select value={who} onChange={ev => line(id, { character_id: ev.target.value })} aria-label="Who says this">{people.map(p => <option key={p.character_id} value={p.character_id}>{nameOf(p.character_id)}</option>)}</select>
             <label className="chk"><input type="checkbox" checked={!off} onChange={ev => line(id, { deleted: !ev.target.checked })} />Dub this line</label></div>
-          <small className="muted">{d.original_text}</small>
+          <small className="muted" dir="auto">{d.original_text}</small>
           <textarea rows="2" dir="auto" value={e.text?.[open.lang]?.[id] ?? d.translated_text} onChange={ev => text(id, ev.target.value)} placeholder="Empty = automatic translation" aria-label="Translated line" />
           {bad(d) && <small className="muted">{d.tts_status === 'failed' ? 'Could not be spoken' : d.flags.map(f => FLAGS[f]).filter(Boolean).join(', ')}</small>}
         </div> })}

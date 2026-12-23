@@ -61,6 +61,8 @@ function Editor({ w, run, initial, close }) {
       <ClipCutter clips={j.parts} setClips={parts => set({ parts })} output={j.output || 'merge'} setOutput={output => set({ output })} dur={dur} now={now} ctl={ctl} locked={locked} />
       <section className="card"><h3>Languages</h3>
         <div className="chips">{T.T_LANGS.map(([k, l]) => <Check key={k} on={j.languages.includes(k)} set={on => set({ languages: on ? [...j.languages, k] : j.languages.filter(x => x !== k) })}>{l}</Check>)}</div>
+        <label>Spoken language in the video<select value={j.sourceLanguage || ''} onChange={e => set({ sourceLanguage: e.target.value })}>
+          <option value="">Detect automatically</option>{T.T_LANGS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
         <div className="tr-field">Wording<Seg value={vo.wording} set={x => put('voice', { wording: x })} options={[['everyday', 'Everyday, keeps English tech words'], ['pure', 'Pure language'], ['formal', 'Formal'], ['kids', 'Simple, for kids']]} /></div>
         <label>Never translate these words<input value={j.glossary} onChange={e => set({ glossary: e.target.value })} placeholder="Frame AI, PyTorch, people’s names" /></label>
       </section>
@@ -70,11 +72,10 @@ function Editor({ w, run, initial, close }) {
           <div className="tr-field">Who is speaking?<Seg value={multi ? 'multi' : 'one'} set={x => setMulti(x === 'multi')} options={[['one', 'One narrator voice'], ['multi', 'A voice for each speaker']]} /></div>
           {multi ? <small className="muted">The backend finds each speaker, gives each one their own voice and keeps the original timing. You can correct names, voices and lines after the first run.</small> : <>
             <label>Narrator<select value={vo.name} onChange={e => put('voice', { name: e.target.value })}>{VOICES.map(([n, t, d]) => <option key={n} value={n}>{n}: {t}, {d}</option>)}</select></label>
-            <label>Tone<input value={vo.tone} onChange={e => put('voice', { tone: e.target.value })} /></label></>}
+            <label>Tone<input value={vo.tone} placeholder="e.g. calm and friendly (optional)" onChange={e => put('voice', { tone: e.target.value })} /></label></>}
           <div className="tr-field">Original voice<Seg value={vo.original} set={x => put('voice', { original: x })} options={[['duck', 'Keep quietly underneath'], ['remove', 'Remove']]} /></div>
           {vo.original === 'duck' && <label>Original volume {vo.duckPercent}%<input type="range" min="3" max="40" value={vo.duckPercent} onChange={e => put('voice', { duckPercent: +e.target.value })} /></label>}
           <div className="tr-field">If the translation runs longer<Seg value={vo.timing} set={x => put('voice', { timing: x })} options={[['fit', 'Speak a bit faster'], ['shorten', 'Shorten the sentence'], ...(multi ? [] : [['extend', 'Hold the picture']])]} /></div>
-          {!multi && <Check on={vo.keepMusic} set={x => put('voice', { keepMusic: x })}>Keep background music and sounds</Check>}
         </>}
       </section>
       <section className="card"><h3>Text on the video</h3>

@@ -7,8 +7,8 @@ const folder = async w => (await G.ensureFolder('Translate', w.rootId)).id
 export const LOCKED = ['In Process']
 export const T_LANGS = [['ur', 'Urdu'], ['hi', 'Hindi'], ['en', 'English'], ['ar', 'Arabic'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['pt', 'Portuguese'], ['id', 'Indonesian'], ['bn', 'Bengali'], ['ru', 'Russian']]
 
-export const newJob = video => ({ id: 'tr-' + Date.now().toString(36), status: 'Hold', video, parts: [], languages: [],
-  voice: { enabled: true, name: 'Kore', tone: 'match the original speaker', wording: 'everyday', original: 'duck', duckPercent: 12, keepMusic: true, timing: 'fit' },
+export const newJob = video => ({ id: 'tr-' + Date.now().toString(36), status: 'Hold', video, parts: [], languages: [], sourceLanguage: '',
+  voice: { enabled: true, name: 'Kore', tone: '', wording: 'everyday', original: 'duck', duckPercent: 12, keepMusic: true, timing: 'fit' },
   captions: { mode: 'translated', burnIn: true, srt: true, position: 'bottom', size: 'medium' },
   banner: { enabled: false, text: '', autoTranslate: true, start: 0, seconds: 0, color: '#4560e6' },
   metadata: { title: true, description: true, thumbnailText: false }, glossary: '', notes: '',
