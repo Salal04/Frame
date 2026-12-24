@@ -45,7 +45,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && to
 function popupCode(extra = {}) {
   return new Promise((res, rej) => {
     window.google.accounts.oauth2.initCodeClient({
-      client_id: CID, scope: 'https://www.googleapis.com/auth/drive.file', ux_mode: 'popup', ...extra,
+      client_id: CID, scope: 'openid email profile https://www.googleapis.com/auth/drive.file', ux_mode: 'popup', ...extra,
       error_callback: e => rej(new Error(e?.type === 'popup_closed' ? 'Connect was cancelled' : e?.message || 'Connect failed')),
       callback: r => r.code ? res(r.code) : rej(new Error(r.error || 'Sign-in failed')),
     }).requestCode()
@@ -72,7 +72,7 @@ export async function signIn() {
   if (!window.google) throw new Error('Google script not loaded yet')
   let s = await makeSession(await popupCode())
   if (!s.offline && s.status === 409) s = await makeSession(await popupCode({ prompt: 'consent' }))   // Google did not give a long-lived login the first time
-  if (s.offline) await popupToken()
+  if (s.offline) throw new Error('Login server is not reachable (use vercel dev locally)')
   else if (s.ok) keep(s.j.access_token, s.j.expires_in)
   else throw new Error(s.j?.error === 'no_refresh' ? 'Google did not give a long-lived login. Remove Frame AI at myaccount.google.com/permissions and connect again.' : s.j?.error || 'Sign-in failed')
   setLinked(true)
