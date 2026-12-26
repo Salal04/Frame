@@ -1,6 +1,8 @@
 // Run my backend, and read the log it writes to Drive (Frame AI/Logs, refreshed by the backend every 2 minutes).
 import { useEffect, useState } from 'react'
 import { api, find, D, enc, FOLDER, getToken, refresh } from './drive.js'
+import LogView, { errorPart } from './LogView.jsx'
+import Support from './Support.jsx'
 
 async function listLogs(root) {
   const dir = await find('Logs', root, FOLDER)
@@ -21,7 +23,7 @@ export default function Runs({ w }) {
   const [info, setInfo] = useState(undefined), [files, setFiles] = useState([]), [pick, setPick] = useState(''), [text, setText] = useState('')
   const [plan, setPlan] = useState(null), [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [tick, setTick] = useState(0)
   useEffect(() => { fetch('/api/run').then(r => r.ok ? r.json() : null).then(j => { setInfo(j?.backend || null); setPlan(j?.plan || null) }).catch(() => setInfo(null)) }, [tick])
-  useEffect(() => { const t = setInterval(() => setTick(n => n + 1), 30000); return () => clearInterval(t) }, [])
+  useEffect(() => { const t = setInterval(() => setTick(n => n + 1), 15000); return () => clearInterval(t) }, [])
   const current = pick || files[0]?.id
   useEffect(() => { let live = true; listLogs(w.rootId).then(f => live && setFiles(f)).catch(e => live && setMsg(e.message)); return () => { live = false } }, [tick])
   useEffect(() => { let live = true; if (current) readText(current).then(t => live && setText(t)).catch(e => live && setMsg(e.message)); return () => { live = false } }, [current, tick])
@@ -44,6 +46,7 @@ export default function Runs({ w }) {
     {msg && <div className="bar" role="status">{msg}</div>}
     {!files.length ? <p className="muted">No run logs yet.</p> : <>
       <div className="row"><select value={current} onChange={e => { setText(''); setPick(e.target.value) }}>{files.map(f => <option key={f.id} value={f.id}>{label(f)}</option>)}</select></div>
-      <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: '60vh', overflow: 'auto', fontSize: 13, padding: 16, borderRadius: 16, background: 'var(--clay)' }}>{text || 'Loading…'}</pre></>}
+      <LogView text={text} /></>}
+    <Support excerpt={errorPart(text)} runFile={files.find(f => f.id === current)?.name} />
   </main>
 }
