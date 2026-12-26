@@ -1,3 +1,4 @@
+import AccessRequest from './AccessRequest.jsx'
 import Notices from './Notices.jsx'
 import { useState, useEffect, useRef } from 'react'
 import * as G from './drive.js'
@@ -49,13 +50,13 @@ export default function App() {
     return () => { dead = true }
   }, [])
   if (!w && preGuide) return <div className="shell"><main className="page"><button className="ghost" onClick={() => setPreGuide(false)}>← Back</button></main><Guide /><footer className="foot"><LegalLinks /></footer></div>
-  if (!w) return <Home onGuide={() => setPreGuide(true)} onConnect={connect} onSave={saveDraft} busy={busy} err={err} linked={linked} LegalLinks={LegalLinks} />
+  if (!w) return <><Home onGuide={() => setPreGuide(true)} onConnect={connect} onSave={saveDraft} busy={busy} err={err === 'not_invited' ? '' : err} linked={linked} LegalLinks={LegalLinks} />{!linked && <AccessRequest error={err} onLogin={connect} onClose={() => setErr('')} />}</>
   const here = view.t === 'playlist' ? 'home' : view.t
   return <div className="shell">
     <TopBar here={here} go={k => setView({ t: k })} busy={busy} rootId={w.rootId} onOut={signOut} />
     <Notices />
     {busy && <div className="bar"><span />{busy}</div>}
-    {err && <div className="err" role="alert" onClick={() => setErr('')}>{err}</div>}
+    {err && err !== 'not_invited' && <div className="err" role="alert" onClick={() => setErr('')}>{err}</div>}
     {view.t === 'home' && <Playlists w={w} run={run} open={p => setView({ t: 'playlist', p })} />}
     {view.t === 'playlist' && <Playlist key={view.p.folderId} w={w} p={view.p} run={run} back={() => setView({ t: 'home' })} onEdit={(p, r) => setView({ t: 'editor', p, r })} onGuided={(p, r, cfg) => setView({ t: 'guided', p, r, cfg })} onVoices={() => setView({ t: 'voices' })} />}
     {view.t === 'singles' && <Playlist key="singles" w={w} p={w.singles} single run={run} onEdit={(p, r) => setView({ t: 'editor', p, r })} onGuided={(p, r, cfg) => setView({ t: 'guided', p, r, cfg })} onVoices={() => setView({ t: 'voices' })} />}
