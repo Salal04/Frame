@@ -1,3 +1,4 @@
+import { takeQuota } from './quota.js'
 // Drive layer for the Social section. Planning rules live in socialPlan.js.
 import * as G from './drive.js'
 import * as P from './playlist.js'
@@ -73,6 +74,7 @@ async function mutateDay(w, date, fn) {
 const nextOrder = items => items.reduce((m, i) => Math.max(m, i.order || 0), 0) + 1
 
 export async function addEntries(w, entries) {
+  await takeQuota('upload', entries.length)
   const by = {}; entries.forEach(e => (by[e.date] ||= []).push(e.item))
   for (const [date, items] of Object.entries(by).sort()) await mutateDay(w, date, d => { let o = nextOrder(d.items); items.forEach(it => d.items.push({ ...it, order: o++ })); return d })
   return entries.length

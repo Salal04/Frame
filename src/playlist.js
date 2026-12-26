@@ -1,3 +1,4 @@
+import { takeQuota } from './quota.js'
 // Drive layer for the pipeline: JSON config files, the per-playlist "Playlist" sheet, thumbnails.
 import * as G from './drive.js'
 import { canRetry, MAX_BROLL_FILES, parseBroll, brollFor, normLangs, PLAYLIST_COLS, PROJECT_DEFAULTS, GLOBAL_DEFAULTS, STATUSES, USER_STATUSES, isLocked, canUserSet, mergeDeep, normStatus, normInput, voiceAudioFor, isAudioFile, clipsFor, scenesFor, detectSceneEngine, SCENE_FILE_RE, analyzeTable, importRows, buildQueue, waitingOf, makeRecord, isBackendEligible } from './config.js'
@@ -124,6 +125,7 @@ export async function saveVideo(p, o, opts = {}) {
       else if (!canUserSet(live, next)) throw new Error(`Only Hold and Waiting can be set by hand. “${next}” is set by the backend.`)
     } else if (isLocked(next)) throw new Error('A new video must start on Hold or Waiting.')
   }
+  if (!by && !existing) await takeQuota('add')
   o = { ...o, status: next }
   const locked = isLocked(next)
   if ((!locked && !retry) || !o.folderId) o = { ...o, ...await ensureVideoFolder(p, o) }

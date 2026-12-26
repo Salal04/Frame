@@ -19,8 +19,8 @@ const label = f => new Date(f.name.replace(/^run-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d
 
 export default function Runs({ w }) {
   const [info, setInfo] = useState(undefined), [files, setFiles] = useState([]), [pick, setPick] = useState(''), [text, setText] = useState('')
-  const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [tick, setTick] = useState(0)
-  useEffect(() => { fetch('/api/run').then(r => r.ok ? r.json() : null).then(j => setInfo(j?.backend || null)).catch(() => setInfo(null)) }, [tick])
+  const [plan, setPlan] = useState(null), [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [tick, setTick] = useState(0)
+  useEffect(() => { fetch('/api/run').then(r => r.ok ? r.json() : null).then(j => { setInfo(j?.backend || null); setPlan(j?.plan || null) }).catch(() => setInfo(null)) }, [tick])
   useEffect(() => { const t = setInterval(() => setTick(n => n + 1), 30000); return () => clearInterval(t) }, [])
   const current = pick || files[0]?.id
   useEffect(() => { let live = true; listLogs(w.rootId).then(f => live && setFiles(f)).catch(e => live && setMsg(e.message)); return () => { live = false } }, [tick])
@@ -34,7 +34,11 @@ export default function Runs({ w }) {
   }
   return <main className="page"><h2>Run</h2>
     <p className="muted">Builds the videos that are on Waiting. The log below is saved in your Drive every 2 minutes.</p>
-    <div className="row"><button className="cta sm" disabled={busy || !info?.ready} onClick={start}>{busy ? 'Starting…' : '▶ Run my backend'}</button><button className="ghost" onClick={() => setTick(n => n + 1)}>Refresh</button></div>
+    <div className="row"><button className="cta sm" disabled={busy || !info?.ready || info?.running} onClick={start}>{busy ? 'Starting…' : '▶ Run my backend'}</button><button className="ghost" onClick={() => setTick(n => n + 1)}>Refresh</button></div>
+    {info?.running && <div className="bar" role="status">Your backend is running right now. You can start it again when it finishes.</div>}
+    {plan && <div className="card" style={{ marginBottom: 14 }}><h3>{plan.name} plan</h3>
+      {plan.rows.map(([name, n, max]) => <div key={name}>{name}: <b>{n}</b> / {max ?? 'unlimited'}{max !== null && <progress max={max || 1} value={Math.min(n, max)} style={{ display: 'block', width: '100%' }} />}</div>)}
+      <small className="muted">{plan.max_minutes ? `Up to ${plan.max_minutes} minutes per video. ` : ''}{plan.bonus ? `${plan.bonus} bonus video(s). ` : ''}{plan.expires ? `Valid until ${String(plan.expires).slice(0, 10)}.` : ''}</small></div>}
     {info === null && <p className="muted">No backend is assigned to you yet.</p>}
     {info?.paused && <p className="muted">Your backend is paused by the admin.</p>}
     {msg && <div className="bar" role="status">{msg}</div>}
