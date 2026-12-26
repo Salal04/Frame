@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Request access · Frame AI</title>
+<style>:root{color-scheme:light dark}body{font:16px system-ui;max-width:420px;margin:48px auto;padding:0 20px}textarea{width:100%;box-sizing:border-box;border-radius:12px;padding:10px;margin-bottom:12px}li{list-style:none;padding:12px;margin:8px 0;border-radius:14px;border:1px solid #8886;opacity:.5}li.on{opacity:1;border-color:#2f9e5b}</style>
+<h1>🎬 Frame AI access</h1><p>Sign in with Google to request access or check your status.</p>
+<textarea id="note" maxlength="300" placeholder="Why do you want access? (optional)"></textarea><div id="g"></div><div id="out" role="status"></div>
+<script src="https://accounts.google.com/gsi/client"></script>
+<script>
+const out = document.getElementById('out')
+const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e }
+function show(d) {
+  if (d.error) return out.replaceChildren(el('p', d.error))
+  if (d.status === 'blocked') return out.replaceChildren(el('p', '⛔ This account is blocked.'))
+  if (d.status === 'rejected') return out.replaceChildren(el('p', '❌ Request rejected. ' + (d.reason || '')))
+  const ok = d.status === 'invited' || d.status === 'active'
+  const steps = [['Request sent', true], [ok ? 'Approved' : 'Pending review', ok], ['Backend assigned', ok && d.backend], ['Ready to use', ok && d.backend && !d.paused]]
+  out.replaceChildren(el('p', d.email), ...steps.map(([t, on]) => el('li', (on ? '✅ ' : '⏳ ') + t, on ? 'on' : '')))
+  if (d.paused) out.append(el('p', 'Your backend is paused by the admin.'))
+  if (ok) { const a = el('a', 'Open Frame AI'); a.href = '/'; out.append(a) }
+}
+addEventListener('load', async () => {
+  const { cid } = await (await fetch('/api/access')).json()
+  google.accounts.id.initialize({ client_id: cid, callback: r => fetch('/api/access', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ credential: r.credential, note: document.getElementById('note').value }) }).then(x => x.json()).then(show).catch(() => show({ error: 'Something went wrong, try again.' })) })
+  google.accounts.id.renderButton(document.getElementById('g'), { theme: 'outline' })
+})
+</script>
