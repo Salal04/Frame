@@ -1,18 +1,17 @@
+// Identity comes from the sealed cookie session.js sets after a real Google sign-in.
 import { sql } from './_db.js'
+import { unseal, sameSite } from './_session.js'
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store')
-  const cid = process.env.GOOGLE_CLIENT_ID
-  if (req.method !== 'POST') return res.status(200).json({ cid })
-  const { credential = '', note = '' } = req.body || {}
-  const r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(credential))
-  const p = r.ok ? await r.json() : null
-  if (!p || p.aud !== cid || p.email_verified !== 'true') return res.status(401).json({ error: 'Google sign-in failed' })
-  const email = p.email.toLowerCase()
-  const [created] = await sql`insert into users(email, google_sub, name, status, request_note, requested_at)
-    values(${email}, ${p.sub}, ${p.name || null}, 'requested', ${String(note).slice(0, 300)}, now()) on conflict do nothing returning id`
-  if (created) await sql`insert into events(user_id, type) values(${created.id}, 'access_requested')`
-  const [u] = await sql`select u.status, u.reject_reason, u.requested_at, u.backend_id, b.blocked from users u
-    left join backends b on b.id = u.backend_id where u.email = ${email} and (u.google_sub is null or u.google_sub = ${p.sub})`
-  if (!u) return res.status(403).json({ error: 'Account mismatch' })
-  res.status(200).json({ email, status: u.status, reason: u.reject_reason, at: u.requested_at, backend: !!u.backend_id, paused: !!u.blocked })
+  let p
+  try { p = JSON.parse(unseal((req.headers.cookie || '').split(/;\s*/).find(c => c.startsWith('frame_req=')).slice(10))) } catch { return res.status(200).json({ known: false }) }
+  if (req.method === 'POST') {
+    if (!sameSite(req)) return res.status(403).end()
+    const [c] = await sql`insert into users(email, google_sub, name, status, requested_at)
+      values(${p.email}, ${p.sub}, ${p.name}, 'requested', now()) on conflict do nothing returning id`
+    if (c) await sql`insert into events(user_id, type) values(${c.id}, 'access_requested')`
+  }
+  const [u] = await sql`select u.status, u.reject_reason, u.backend_id, b.blocked from users u
+    left join backends b on b.id = u.backend_id where u.email = ${p.email}`
+  res.status(200).json({ known: true, email: p.email, status: u?.status || 'new', reason: u?.reject_reason, backend: !!u?.backend_id, paused: !!u?.blocked })
 }

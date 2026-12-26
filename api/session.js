@@ -27,7 +27,11 @@ export default async function handler(req, res) {
   const [u] = await sql`update users set google_sub = ${p.sub}, name = ${p.name || null}, refresh_token = ${seal(j.refresh_token)},
     status = 'active', last_login = now()
     where email = ${email} and status in ('invited','active') and (google_sub is null or google_sub = ${p.sub}) returning id`
-  if (!u) return res.status(403).json({ error: 'This account is not invited or has been blocked. Request access or check status at /access.html' })
+  if (!u) {
+    const who = seal(JSON.stringify({ sub: p.sub, email, name: p.name || null }))
+    res.setHeader('Set-Cookie', `frame_req=${who}; HttpOnly; Secure; SameSite=Lax; Path=/api; Max-Age=2592000`)
+    return res.status(403).json({ error: 'not_invited' })
+  }
   await sql`insert into events(user_id, type) values(${u.id}, 'login')`
   try { setCookie(res, seal(JSON.stringify({ rt: j.refresh_token, uid: u.id }))) } catch (e) { return res.status(500).json({ error: e.message }) }
   return res.status(200).json({ access_token: j.access_token, expires_in: j.expires_in })
