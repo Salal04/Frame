@@ -1,3 +1,4 @@
+import Notices from './Notices.jsx'
 import { useState, useEffect, useRef } from 'react'
 import * as G from './drive.js'
 import * as P from './playlist.js'
@@ -52,6 +53,7 @@ export default function App() {
   const here = view.t === 'playlist' ? 'home' : view.t
   return <div className="shell">
     <TopBar here={here} go={k => setView({ t: k })} busy={busy} rootId={w.rootId} onOut={signOut} />
+    <Notices />
     {busy && <div className="bar"><span />{busy}</div>}
     {err && <div className="err" role="alert" onClick={() => setErr('')}>{err}</div>}
     {view.t === 'home' && <Playlists w={w} run={run} open={p => setView({ t: 'playlist', p })} />}
