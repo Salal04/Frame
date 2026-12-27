@@ -27,17 +27,17 @@ export default function Runs({ w }) {
   const current = pick || files[0]?.id
   useEffect(() => { let live = true; listLogs(w.rootId).then(f => live && setFiles(f)).catch(e => live && setMsg(e.message)); return () => { live = false } }, [tick])
   useEffect(() => { let live = true; if (current) readText(current).then(t => live && setText(t)).catch(e => live && setMsg(e.message)); return () => { live = false } }, [current, tick])
-  const start = async () => {
+  const start = async what => {
     setBusy(true); setMsg('')
-    const r = await fetch('/api/run', { method: 'POST' }).catch(() => null)
+    const r = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what }) }).catch(() => null)
     const j = await r?.json().catch(() => ({}))
-    setMsg(r?.ok ? `Started: ${(j.started || []).join(' and ')}. The log appears here in a few minutes. An upload log appears only when something is due today.` : j?.error || 'Could not start')
+    setMsg(r?.ok ? what === 'video' ? 'Video run started. Its log appears here in a few minutes.' : 'Upload run started. A log appears only if something is planned for today.' : j?.error || 'Could not start')
     setPick(''); setBusy(false); setTick(n => n + 1)
   }
   return <main className="page"><h2>Run</h2>
-    <p className="muted">Builds the videos that are on Waiting and uploads what is planned for today. The log below is saved in your Drive every 2 minutes.</p>
-    <div className="row"><button className="cta sm" disabled={busy || !info?.ready || info?.running} onClick={start}>{busy ? 'Starting…' : '▶ Run my backend'}</button><button className="ghost" onClick={() => setTick(n => n + 1)}>Refresh</button></div>
-    {info?.running && <div className="bar" role="status">Your backend is running right now. You can start it again when it finishes.</div>}
+    <p className="muted">Make videos: builds the videos that are on Waiting. Social upload: posts what is planned for today. The logs are saved in your Drive.</p>
+    <div className="row"><button className="cta sm" disabled={busy || !info?.ready || !info.has.video || info.running.video} onClick={() => start('video')}>{info?.running.video ? '🎬 Videos running…' : '▶ Make videos'}</button>
+      {info?.has.upload && <button className="cta sm" disabled={busy || !info.ready || info.running.upload} onClick={() => start('upload')}>{info.running.upload ? '📤 Uploading…' : '▶ Social upload'}</button>}<button className="ghost" onClick={() => setTick(n => n + 1)}>Refresh</button></div>
     {plan && <div className="card" style={{ marginBottom: 14 }}><h3>{plan.name} plan</h3>
       {plan.rows.map(([name, n, max]) => <div key={name}>{name}: <b>{n}</b> / {max ?? 'unlimited'}{max !== null && <progress max={max || 1} value={Math.min(n, max)} style={{ display: 'block', width: '100%' }} />}</div>)}
       <small className="muted">{plan.max_minutes ? `Up to ${plan.max_minutes} minutes per video. ` : ''}{plan.bonus ? `${plan.bonus} bonus video(s). ` : ''}{plan.expires ? `Valid until ${String(plan.expires).slice(0, 10)}.` : ''}</small></div>}

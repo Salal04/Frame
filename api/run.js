@@ -2,7 +2,7 @@
 // Needs env TOKEN_KEY (same value as in the admin panel). GITHUB_TOKEN is the optional fallback token.
 import crypto from 'node:crypto'
 import { sql } from './_db.js'
-import { readCookie, unseal, sameSite } from './_session.js'
+import { readCookie, unseal, sameSite, body } from './_session.js'
 import { planOf, used } from './_quota.js'
 
 const VIDEO = 'frame-ai.yml', UPLOAD = 'social-upload.yml'
@@ -46,45 +46,49 @@ export default async function handler(req, res) {
     join backends b on b.id = u.backend_id where u.id = ${uid ?? 0} and u.status = 'active'`
   const info = b && { ready: !b.blocked && !!(b.github_repo || b.social_repo), paused: b.blocked, last_run_at: b.last_run_at }
   if (req.method === 'GET') {
-    let running = false
-    // "running" only when nothing can be started
-    if (info?.ready) try { const call = github(tokenOf(b)); running = (await Promise.all(jobsOf(b).map(j => isBusy(call, j)))).every(Boolean) } catch (e) { console.error(e.message) }
+    const running = {}, has = { video: !!b?.github_repo, upload: !!b?.social_repo }
+    if (info?.ready) try {
+      const call = github(tokenOf(b))
+      await Promise.all(jobsOf(b).map(async j => { running[j[1] === VIDEO ? 'video' : 'upload'] = await isBusy(call, j) }))
+    } catch (e) { console.error(e.message) }
     const p = await planOf(uid ?? 0)
     const plan = p && { name: p.name, expires: p.plan_expires, bonus: p.bonus, max_minutes: p.max_minutes, rows: [
       ['Videos built today', (await used(uid, 'build')).day, p.daily_builds], ['Videos built this month', (await used(uid, 'build')).month, p.monthly_builds],
       ['Videos added today', (await used(uid, 'add')).day, p.daily_adds], ['Uploads scheduled today', (await used(uid, 'upload')).day, p.daily_uploads], ['Posts uploaded today', (await used(uid, 'publish')).day, p.daily_uploads]] }
-    return res.status(200).json({ backend: info ? { ...info, running } : null, plan })
+    return res.status(200).json({ backend: info ? { ...info, running, has } : null, plan })
   }
 
   if (!sameSite(req)) return res.status(403).json({ error: 'Origin not allowed' })
   if (!info?.ready) return res.status(409).json({ error: 'No working backend is assigned to you. Ask the admin.' })
+  const what = body(req).what
+  if (what !== 'video' && what !== 'upload') return res.status(400).json({ error: 'Choose video or upload' })
+  if (!(what === 'video' ? b.github_repo : b.social_repo)) return res.status(409).json({ error: `No ${what} backend is set up for you. Ask the admin.` })
   const p = await planOf(uid), today = (await used(uid, 'build')), [{ open }] = await sql`select count(*)::int as open from usage where user_id=${uid} and kind='build' and not done`
   const spent = p && ((p.daily_builds !== null && today.day >= p.daily_builds) || (p.monthly_builds !== null && today.month >= p.monthly_builds))
-  // with the video limit used up, planned uploads can still go out
-  const noBuild = spent && !p.bonus && !open
-  if (noBuild && !b.social_repo) return res.status(429).json({ error: `Your ${p.name} plan limit is used up. Try later or ask the admin to upgrade.` })
-  let call, free
+  // the video limit does not stop uploads of videos that are already made
+  if (what === 'video' && spent && !p.bonus && !open) return res.status(429).json({ error: `Your ${p.name} plan limit is used up. Try later or ask the admin to upgrade.` })
+  const job = jobsOf(b).find(j => j[1] === (what === 'video' ? VIDEO : UPLOAD))
+  let call
   try {
     call = github(tokenOf(b))
-    const jobs = jobsOf(b).filter(j => !(noBuild && j[1] === VIDEO))
-    const busy = await Promise.all(jobs.map(j => isBusy(call, j)))
-    free = jobs.filter((_, i) => !busy[i])
-    if (!free.length) return res.status(409).json({ error: 'This backend is already running (shared with other users). Try again when it finishes.' })
+    if (await isBusy(call, job)) return res.status(409).json({ error: `The ${what} backend is already running. Try again when it finishes.` })
   } catch (e) {
     console.error('run check failed', e.message)
     return res.status(502).json({ error: 'Could not reach the backend. Ask the admin to check its GitHub token.' })
   }
-  // one start every 2 minutes, claimed in one statement so two clicks cannot both pass
-  const [claimed] = await sql`update backends set last_run_at = now(), last_run_note = 'starting (by user)', run_user = ${uid}, run_user_at = now()
-    where id = ${b.id} and (last_run_at is null or last_run_at < now() - interval '2 minutes') returning id`
+  // one start every 2 minutes, claimed in one statement so two clicks cannot both pass.
+  // The same user may start the other kind straight away; another user waits, so run_user is not taken over.
+  const note = `started (by user: ${what})`
+  const [claimed] = await sql`update backends set last_run_at = now(), last_run_note = ${note}, run_user = ${uid}, run_user_at = now()
+    where id = ${b.id} and (last_run_at is null or last_run_at < now() - interval '2 minutes'
+      or (run_user = ${uid} and last_run_note is distinct from ${note})) returning id`
   if (!claimed) return res.status(429).json({ error: 'A run was just started on this backend. Wait 2 minutes.' })
-  try { for (const j of free) await dispatch(call, j) }
+  try { await dispatch(call, job) }
   catch (e) {
     console.error('run failed', e.message)
-    await sql`update backends set last_run_note = ${'failed (by user): ' + e.message}, run_user = null where id = ${b.id}`
+    await sql`update backends set last_run_note = ${`failed (by user: ${what}): ${e.message}`}, run_user = null where id = ${b.id}`
     return res.status(502).json({ error: 'Could not start the backend. The admin can see the reason.' })
   }
-  await sql`update backends set last_run_note = 'started (by user)' where id = ${b.id}`
   await sql`insert into events(user_id, type) values(${uid}, 'run_started')`
-  res.status(200).json({ ok: true, started: free.map(j => j[1] === VIDEO ? 'video' : 'upload') })
+  res.status(200).json({ ok: true })
 }
