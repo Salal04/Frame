@@ -98,7 +98,7 @@ function codeFlow(scope, extra = {}, popup = {}) {
 }
 export const connectBackend = () => codeFlow('https://www.googleapis.com/auth/drive.file').then(j => j.refresh_token)
 // YouTube upload login for the backend. select_account lets the channel live on a different Google account than the Drive.
-export const connectYouTube = () => codeFlow('https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly', { profile: 'youtube' }, { select_account: true })
+export const connectYouTube = () => codeFlow('https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl', { profile: 'youtube' }, { select_account: true })
 async function api(url, opt = {}, retried = false) {
   if (token && Date.now() > expiresAt - 30000) await refresh().catch(() => {})
   const r = await fetch(url, { ...opt, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...opt.headers } })

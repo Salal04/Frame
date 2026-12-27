@@ -20,7 +20,6 @@ export default async function handler(req, res) {
   if (q.action === 'jobs') {
     // a user who pressed Run gets only their own work done; scheduled and admin runs serve everyone, longest waiting first
     const only = b.fresh && users.find(u => u.id === b.run_user)
-    await sql`update backends set run_user = null where id = ${b.id}`
     const jobs = []
     for (const u of only ? [only] : users) {
       if (!u.refresh_token) continue
@@ -32,9 +31,10 @@ export default async function handler(req, res) {
   }
   const u = users.find(x => x.id === q.userId), k = String(q.key || '').slice(0, 100)
   if (!u || !k) return res.status(400).json({ error: 'Bad request' })
-  if (q.action === 'claim') return res.status(200).json(await claim(u.id, 'build', k))
-  if (q.action === 'done') await finish(u.id, k)
-  else if (q.action === 'release') await release(u.id, k)
+  const kind = q.kind === 'publish' ? 'publish' : 'build'
+  if (q.action === 'claim') return res.status(200).json(await claim(u.id, kind, k))
+  if (q.action === 'done') await finish(u.id, k, kind)
+  else if (q.action === 'release') await release(u.id, k, kind)
   else return res.status(400).json({ error: 'Unknown action' })
   res.status(200).json({ ok: true })
 }

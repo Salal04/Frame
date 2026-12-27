@@ -17,7 +17,7 @@ async function readText(id) {
   if (!r.ok) throw new Error('Could not read the log file')
   return r.text()
 }
-const label = f => new Date(f.name.replace(/^run-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)\.log$/, '$1-$2-$3T$4:$5:$6Z')).toLocaleString()
+const label = f => (f.name.includes('-social') ? '📤 Upload · ' : '🎬 Video · ') + new Date(f.name.replace(/^run-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d).*$/, '$1-$2-$3T$4:$5:$6Z')).toLocaleString()
 
 export default function Runs({ w }) {
   const [info, setInfo] = useState(undefined), [files, setFiles] = useState([]), [pick, setPick] = useState(''), [text, setText] = useState('')
@@ -31,11 +31,11 @@ export default function Runs({ w }) {
     setBusy(true); setMsg('')
     const r = await fetch('/api/run', { method: 'POST' }).catch(() => null)
     const j = await r?.json().catch(() => ({}))
-    setMsg(r?.ok ? 'Started. The log appears here in a few minutes, after the server has set itself up.' : j?.error || 'Could not start')
+    setMsg(r?.ok ? `Started: ${(j.started || []).join(' and ')}. The log appears here in a few minutes. An upload log appears only when something is due today.` : j?.error || 'Could not start')
     setPick(''); setBusy(false); setTick(n => n + 1)
   }
   return <main className="page"><h2>Run</h2>
-    <p className="muted">Builds the videos that are on Waiting. The log below is saved in your Drive every 2 minutes.</p>
+    <p className="muted">Builds the videos that are on Waiting and uploads what is planned for today. The log below is saved in your Drive every 2 minutes.</p>
     <div className="row"><button className="cta sm" disabled={busy || !info?.ready || info?.running} onClick={start}>{busy ? 'Starting…' : '▶ Run my backend'}</button><button className="ghost" onClick={() => setTick(n => n + 1)}>Refresh</button></div>
     {info?.running && <div className="bar" role="status">Your backend is running right now. You can start it again when it finishes.</div>}
     {plan && <div className="card" style={{ marginBottom: 14 }}><h3>{plan.name} plan</h3>
