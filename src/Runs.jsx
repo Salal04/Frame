@@ -2,7 +2,6 @@
 import { useEffect, useState } from 'react'
 import { api, find, D, enc, FOLDER, getToken, refresh } from './drive.js'
 import LogView, { errorPart } from './LogView.jsx'
-import Support from './Support.jsx'
 
 async function listLogs(root) {
   const dir = await find('Logs', root, FOLDER)
@@ -19,7 +18,7 @@ async function readText(id) {
 }
 const label = f => (f.name.includes('-social') ? '📤 Upload · ' : '🎬 Video · ') + new Date(f.name.replace(/^run-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d).*$/, '$1-$2-$3T$4:$5:$6Z')).toLocaleString()
 
-export default function Runs({ w }) {
+export default function Runs({ w, onReport }) {
   const [info, setInfo] = useState(undefined), [files, setFiles] = useState([]), [pick, setPick] = useState(''), [text, setText] = useState('')
   const [plan, setPlan] = useState(null), [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [tick, setTick] = useState(0)
   useEffect(() => { fetch('/api/run').then(r => r.ok ? r.json() : null).then(j => { setInfo(j?.backend || null); setPlan(j?.plan || null) }).catch(() => setInfo(null)) }, [tick])
@@ -47,6 +46,8 @@ export default function Runs({ w }) {
     {!files.length ? <p className="muted">No run logs yet.</p> : <>
       <div className="row"><select value={current} onChange={e => { setText(''); setPick(e.target.value) }}>{files.map(f => <option key={f.id} value={f.id}>{label(f)}</option>)}</select></div>
       <LogView text={text} /></>}
-    <Support excerpt={errorPart(text)} runFile={files.find(f => f.id === current)?.name} />
+    <div className="row">{errorPart(text)
+      ? <button className="ghost danger" onClick={() => onReport({ excerpt: errorPart(text), runFile: files.find(f => f.id === current)?.name })}>Report this error</button>
+      : <button className="ghost" onClick={() => onReport(null)}>Need help?</button>}</div>
   </main>
 }

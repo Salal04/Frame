@@ -1,5 +1,6 @@
 import AccessRequest from './AccessRequest.jsx'
-import Notices from './Notices.jsx'
+import Notices, { useAccount } from './Notices.jsx'
+import Hub from './Hub.jsx'
 import { useState, useEffect, useRef } from 'react'
 import * as G from './drive.js'
 import * as P from './playlist.js'
@@ -28,6 +29,7 @@ import GuidedStudio from './guided/GuidedStudio.jsx'
 export default function App() {
   const [w, setW] = useState(null), [view, setView] = useState({ t: 'home' }), [busy, setBusy] = useState(''), [err, setErr] = useState('')
   const run = async (msg, fn) => { setBusy(msg); setErr(''); try { return await fn() } catch (e) { setErr(e.message) } finally { setBusy('') } }
+  const [report, setReport] = useState(null)
   const [linked, setLinked] = useState(G.isLinked()), [preGuide, setPreGuide] = useState(false)
   // open the Drive workspace (needs a login only the very first time; afterwards G.signIn() is a silent no-op)
   const open = async () => { await G.signIn(); setLinked(true); if (w) return w; const ws = await G.init(); ws.g = await P.loadGlobal(ws.appId); setW(ws); return ws }
@@ -36,6 +38,7 @@ export default function App() {
   const saveDraft = d => run('Saving to your Google Drive…', async () => {
     const ws = await open(); const p = await pushDraft(ws, d); clearDraft(); setView({ t: 'playlist', p })
   })
+  const account = useAccount(!!w)
   const signOut = async () => { await G.signOut(); setLinked(false); setW(null); setView({ t: 'home' }) }
   // someone who connected before is let straight in: no button, no popup
   useEffect(() => {
@@ -54,8 +57,8 @@ export default function App() {
   if (!w) return <><Home onGuide={() => setPreGuide(true)} onConnect={connect} onSave={saveDraft} busy={busy} err={err === 'not_invited' ? '' : err} linked={linked} LegalLinks={LegalLinks} />{!linked && <AccessRequest error={err} onLogin={connect} onClose={() => setErr('')} />}</>
   const here = view.t === 'playlist' ? 'home' : view.t
   return <div className="shell">
-    <TopBar here={here} go={k => setView({ t: k })} busy={busy} rootId={w.rootId} onOut={signOut} />
-    <Notices />
+    <TopBar here={here} go={k => setView({ t: k })} busy={busy} rootId={w.rootId} onOut={signOut} unread={account.unread} />
+    <Notices account={account} onOpen={() => setView({ t: 'hub' })} />
     {busy && <div className="bar"><span />{busy}</div>}
     {err && err !== 'not_invited' && <div className="err" role="alert" onClick={() => setErr('')}>{err}</div>}
     {view.t === 'home' && <Playlists w={w} run={run} open={p => setView({ t: 'playlist', p })} />}
@@ -66,7 +69,8 @@ export default function App() {
     {view.t === 'production' && <Production w={w} run={run} />}
     {view.t === 'summary' && <Summary w={w} run={run} />}
     {view.t === 'translate' && <Translate w={w} run={run} />}
-    {view.t === 'runs' && <Runs w={w} />}
+    {view.t === 'runs' && <Runs w={w} onReport={r => { setReport(r); setView({ t: 'hub' }) }} />}
+    {view.t === 'hub' && <Hub account={account} report={report} />}
     {view.t === 'voices' && <Voices w={w} run={run} />}
     {view.t === 'social' && <Social key={view.pick || 'social'} w={w} run={run} pick={view.pick} />}
     {view.t === 'brand' && <Brand w={w} run={run} />}
@@ -81,10 +85,10 @@ export default function App() {
 
 // Main pages stay inline on desktop; everything else lives in the "More" dropdown.
 // On phones the inline links hide and one dropdown button (showing the current page) holds every page.
-const PRIMARY = [['home', 'Playlists'], ['singles', 'Singles'], ['production', 'Production'], ['summary', 'Summary'], ['translate', 'Translate'], ['editor', 'Editor'], ['social', 'Social'], ['runs', 'Run']]
+const PRIMARY = [['home', 'Playlists'], ['singles', 'Singles'], ['production', 'Production'], ['summary', 'Summary'], ['translate', 'Translate'], ['editor', 'Editor'], ['social', 'Social'], ['runs', 'Run'], ['hub', 'Updates']]
 const MORE = [['voices', 'My voices'], ['brand', 'Brand'], ['control', 'Control room'], ['reqs', 'Requirements'], ['scenes', 'Scenes'], ['prompts', 'Prompts'], ['guide', 'Guide']]
 
-function TopBar({ here, go, busy, rootId, onOut }) {
+function TopBar({ here, go, busy, rootId, onOut, unread }) {
   const [open, setOpen] = useState(false), box = useRef(null)
   useEffect(() => {
     if (!open) return
@@ -99,7 +103,7 @@ function TopBar({ here, go, busy, rootId, onOut }) {
   return <header className="top">
     <b className="logo" role="link" tabIndex={0} onClick={() => pick('home')} onKeyDown={e => e.key === 'Enter' && pick('home')}><Robot mood={busy ? 'think' : 'idle'} size={40} />Frame AI</b>
     <nav ref={box} aria-label="Main">
-      {PRIMARY.map(([k, l]) => <button key={k} className={'navbtn' + (here === k ? ' on' : '')} onClick={() => pick(k)}>{l}</button>)}
+      {PRIMARY.map(([k, l]) => <button key={k} className={'navbtn' + (here === k ? ' on' : '')} onClick={() => pick(k)}>{l}{k === 'hub' && unread && <span className="dot" aria-label="new" />}</button>)}
       <div className="menu">
         <button className={'menubtn' + (MORE.some(([k]) => k === here) ? ' on' : '')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
           <span className="lbl-more">More</span><span className="lbl-menu">{current ? current[1] : 'Menu'}</span><i className="caret" aria-hidden="true" />

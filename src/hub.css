@@ -1,0 +1,18 @@
+.pass{border-radius:28px;background:var(--clay);box-shadow:var(--out);overflow:hidden;text-align:left}
+.pass-top{background:linear-gradient(145deg,var(--bolt2),var(--bolt));color:#fff;padding:18px 22px;border-bottom:3px dashed var(--clay);display:flex;flex-direction:column;word-break:break-word}
+.pass-top b{font:600 1.5rem 'Fredoka',sans-serif}.pass-body{padding:6px 22px 20px}.pass-body h3{margin:10px 0 14px}
+.pass ol{display:grid;grid-template-columns:repeat(4,1fr);list-style:none;margin:0;padding:0;text-align:center;font-size:.85rem;color:var(--mute)}
+.pass li::before{content:'';display:block;width:22px;height:22px;margin:0 auto 6px;border-radius:50%;background:var(--bg);box-shadow:var(--in)}
+.pass li.on{color:var(--ink);font-weight:600}.pass li.on::before{content:'✓';background:var(--mint);color:#063d2c;box-shadow:var(--small);line-height:22px}
+.pass.good .pass-top{background:linear-gradient(145deg,#139c77,#0b7a5d)}.pass.bad .pass-top{background:linear-gradient(145deg,#d93a5f,#a8213f)}
+.hub{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:26px;align-items:start}
+.hub h3:first-child{margin-top:0}.facts{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:18px 4px}.facts dt{color:var(--mute)}.facts dd{margin:0;font-weight:600}
+.news{background:var(--clay);box-shadow:var(--small);border-radius:22px;padding:14px 18px;margin-bottom:12px;border-left:6px solid var(--bolt);white-space:pre-wrap;word-break:break-word}
+.news.warning{border-left-color:var(--red)}.news.fresh{background:#fff6d6}.news small{display:block;color:var(--mute)}
+.ask{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;padding:24px}
+.ask-in{max-width:900px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;align-items:start}
+.ask-in>header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:12px}.ask-in h2{margin:0}
+.ask .chips{margin:6px 0 16px}.ask fieldset{border:0;padding:0;margin:0}.ask legend{color:var(--mute);font-weight:500}
+.ask-fab{position:fixed;right:18px;bottom:18px;z-index:40}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--red);margin-left:6px}
+@media(max-width:760px){.hub,.ask-in{grid-template-columns:minmax(0,1fr)}}
