@@ -409,3 +409,21 @@ fieldset.langs{border:0;padding:0;margin:12px 0;grid-column:1/-1}fieldset.langs 
 .gs-ai{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 12px}.gs-ai .ghost.on{background:var(--bolt);color:#fff}.gs-ai a{text-decoration:none}
 .gs-prompt{white-space:pre-wrap;font:.86rem/1.55 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);box-shadow:var(--in);border-radius:18px;padding:14px 18px;max-height:46vh;overflow:auto;margin:8px 0}
 .gs-paste{width:100%;font:.86rem/1.5 ui-monospace,Menlo,Consolas,monospace}
+
+/* tools panel */
+.top nav{position:relative}
+.tools{position:absolute;right:0;top:calc(100% + 16px);width:min(720px,calc(100vw - 40px));max-height:calc(100dvh - 120px);overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;padding:18px;background:var(--clay);border-radius:28px;box-shadow:var(--out);z-index:8}
+.tools section{display:flex;flex-direction:column;gap:4px}.tools h4{margin:0 10px 4px;color:var(--mute)}
+nav .tools section button{display:flex;gap:10px;align-items:center;text-align:left;border-radius:16px;color:var(--ink);padding:8px 10px}
+.tools small{display:block;font-weight:400;color:var(--mute)}
+nav .tools section button:hover,nav .tools section button.on{background:var(--bg)}
+.tools footer{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}
+.tools-main{display:none}
+@media(max-width:1000px){.tools-main{display:flex;flex-wrap:wrap;grid-column:1/-1}.navbtn{display:none}}
+/* key doctor + channel rail */
+.steps{display:flex;flex-direction:column;gap:8px}.step{padding:12px 16px;border-radius:16px;background:var(--bg)}
+.step.ok{border-left:6px solid var(--mint)}.step.bad{border-left:6px solid var(--red)}.step.warn{border-left:6px solid var(--butter)}
+.mchips{display:flex;flex-wrap:wrap;gap:6px}.mchips span{padding:4px 10px;border-radius:99px;background:var(--bg);font-size:13px}.mchips .rec{background:var(--mint);font-weight:600}
+.rail{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 12px}
+.rail button{flex:none;border:3px solid transparent;border-radius:20px;padding:10px 16px;background:var(--clay);color:var(--ink);text-align:left;cursor:pointer;box-shadow:var(--out)}
+.rail button.on{border-color:var(--c)}.rail i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:8px}.rail small{display:block;color:var(--mute)}

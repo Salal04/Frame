@@ -19,6 +19,7 @@ import Summary from './Summary.jsx'
 import Voices from './Voices.jsx'
 import Translate from './Translate.jsx'
 import Runs from './Runs.jsx'
+import KeyDoctor from './KeyDoctor.jsx'
 import { pushDraft, clearDraft } from './draft.js'
 import { createSession, loadSession, saveSession, SessionConflict } from './session.js'
 import { readLocal, useAutosave } from './autosave.js'
@@ -60,7 +61,7 @@ export default function App() {
     <TopBar here={here} go={k => setView({ t: k })} busy={busy} rootId={w.rootId} onOut={signOut} unread={account.unread} />
     <Notices account={account} onOpen={() => setView({ t: 'hub' })} />
     {busy && <div className="bar"><span />{busy}</div>}
-    {err && err !== 'not_invited' && <div className="err" role="alert" onClick={() => setErr('')}>{err}</div>}
+    {err && err !== 'not_invited' && <div className="err" role="alert" onClick={() => setErr('')}>{err}{/gemini|api.?key|quota/i.test(err) && <button className="ghost sm" onClick={() => { setErr(''); setView({ t: 'keys' }) }}>Check my key</button>}</div>}
     {view.t === 'home' && <Playlists w={w} run={run} open={p => setView({ t: 'playlist', p })} />}
     {view.t === 'playlist' && <Playlist key={view.p.folderId} w={w} p={view.p} run={run} back={() => setView({ t: 'home' })} onEdit={(p, r) => setView({ t: 'editor', p, r })} onGuided={(p, r, cfg) => setView({ t: 'guided', p, r, cfg })} onVoices={() => setView({ t: 'voices' })} />}
     {view.t === 'singles' && <Playlist key="singles" w={w} p={w.singles} single run={run} onEdit={(p, r) => setView({ t: 'editor', p, r })} onGuided={(p, r, cfg) => setView({ t: 'guided', p, r, cfg })} onVoices={() => setView({ t: 'voices' })} />}
@@ -75,6 +76,7 @@ export default function App() {
     {view.t === 'social' && <Social key={view.pick || 'social'} w={w} run={run} pick={view.pick} />}
     {view.t === 'brand' && <Brand w={w} run={run} />}
     {view.t === 'control' && <ControlRoom g={w.g} run={run} />}
+    {view.t === 'keys' && <KeyDoctor g={w.g} run={run} />}
     {view.t === 'reqs' && <Requirements w={w} run={run} />}
     {view.t === 'scenes' && <Scenes w={w} run={run} />}
     {view.t === 'prompts' && <Prompts />}
@@ -83,10 +85,12 @@ export default function App() {
   </div>
 }
 
-// Main pages stay inline on desktop; everything else lives in the "More" dropdown.
-// On phones the inline links hide and one dropdown button (showing the current page) holds every page.
-const PRIMARY = [['home', 'Playlists'], ['singles', 'Singles'], ['production', 'Production'], ['summary', 'Summary'], ['translate', 'Translate'], ['editor', 'Editor'], ['social', 'Social'], ['runs', 'Run'], ['hub', 'Updates']]
-const MORE = [['voices', 'My voices'], ['brand', 'Brand'], ['control', 'Control room'], ['reqs', 'Requirements'], ['scenes', 'Scenes'], ['prompts', 'Prompts'], ['guide', 'Guide']]
+// Daily pages stay inline; everything else sits in the grouped Tools panel.
+const PRIMARY = [['home', 'Playlists'], ['singles', 'Singles'], ['editor', 'Editor'], ['social', 'Social'], ['hub', 'Updates']]
+const TOOLS = [
+  ['Create', [['production', '🎬', 'Production', 'Build videos in bulk'], ['summary', '📝', 'Summary', 'Long video to short'], ['translate', '🌐', 'Translate', 'Dub into another language'], ['voices', '🎙️', 'My voices', 'Your cloned voices'], ['scenes', '🧩', 'Scenes', 'Scene library']]],
+  ['Set up', [['keys', '🩺', 'Key doctor', 'Is your key or the app broken?'], ['brand', '🎨', 'Brand kit', 'A look for each channel'], ['control', '🎛️', 'Control room', 'Keys, models, limits'], ['prompts', '💬', 'Prompts', 'Ready prompts']]],
+  ['Track and help', [['runs', '▶️', 'Run', 'Run jobs and see logs'], ['reqs', '📋', 'Requirements', 'What the backend needs'], ['guide', '📖', 'Guide', 'How Frame AI works']]]]
 
 function TopBar({ here, go, busy, rootId, onOut, unread }) {
   const [open, setOpen] = useState(false), box = useRef(null)
@@ -98,23 +102,17 @@ function TopBar({ here, go, busy, rootId, onOut, unread }) {
     return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', esc) }
   }, [open])
   const pick = k => { setOpen(false); go(k) }
-  const current = [...PRIMARY, ...MORE].find(([k]) => k === here)
-  const item = ([k, l], cls = '') => <button key={k} role="menuitem" className={(cls + (here === k ? ' on' : '')).trim()} onClick={() => pick(k)}>{l}</button>
+  const tool = TOOLS.flatMap(g => g[1]).find(t => t[0] === here)
   return <header className="top">
     <b className="logo" role="link" tabIndex={0} onClick={() => pick('home')} onKeyDown={e => e.key === 'Enter' && pick('home')}><Robot mood={busy ? 'think' : 'idle'} size={40} />Frame AI</b>
     <nav ref={box} aria-label="Main">
       {PRIMARY.map(([k, l]) => <button key={k} className={'navbtn' + (here === k ? ' on' : '')} onClick={() => pick(k)}>{l}{k === 'hub' && unread && <span className="dot" aria-label="new" />}</button>)}
-      <div className="menu">
-        <button className={'menubtn' + (MORE.some(([k]) => k === here) ? ' on' : '')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className="lbl-more">More</span><span className="lbl-menu">{current ? current[1] : 'Menu'}</span><i className="caret" aria-hidden="true" />
-        </button>
-        {open && <div className="drop" role="menu">
-          {PRIMARY.map(p => item(p, 'p'))}
-          {MORE.map(m => item(m))}
-          <a role="menuitem" href={`https://drive.google.com/drive/folders/${rootId}`} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>Open in Drive</a>
-          <button role="menuitem" onClick={() => { setOpen(false); onOut() }}>Sign out</button>
-        </div>}
-      </div>
+      <button className={'menubtn' + (tool ? ' on' : '')} aria-expanded={open} onClick={() => setOpen(!open)}>{tool ? `${tool[1]} ${tool[2]}` : 'Tools'}<i className="caret" aria-hidden="true" /></button>
+      {open && <div className="tools">
+        <div className="tools-main">{PRIMARY.map(([k, l]) => <button key={k} onClick={() => pick(k)}>{l}</button>)}</div>
+        {TOOLS.map(([title, items]) => <section key={title}><h4>{title}</h4>{items.map(([k, icon, name, note]) => <button key={k} className={here === k ? 'on' : ''} onClick={() => pick(k)}><span>{icon}</span><div>{name}<small>{note}</small></div></button>)}</section>)}
+        <footer><a href={`https://drive.google.com/drive/folders/${rootId}`} target="_blank" rel="noreferrer">Open in Drive</a><button onClick={() => { setOpen(false); onOut() }}>Sign out</button></footer>
+      </div>}
     </nav></header>
 }
 

@@ -59,6 +59,11 @@ export function ffmpegOf(wm, files) {
   }
 }
 
+// a channel only stores what differs from the main kit; everything else is inherited
+export const forChannel = (b, id) => id ? mergeDeep(b, b.channels?.[id] || {}) : b
+const pack = b => ({ video: ffmpegOf(b.watermark.video, b.files), reel: ffmpegOf(b.watermark.reel, b.files),
+  extras: Object.fromEntries(EXTRAS.map(([k]) => [k, b.extras[k] && b.files[k] ? b.files[k].id : ''])) })
+
 // ---------------------------------------------------------------- Drive
 export async function loadBrand(w) {
   const { file, data } = await readJson(w.brand.folderId, 'brand.json')
@@ -68,8 +73,8 @@ export async function loadBrand(w) {
 export async function saveBrand(w, s, b) {
   const out = { ...b, updated: now(), backend: {
     note: 'Written by the frontend. Files are Drive file ids. Placement is a fraction of the video width: video = complete videos, reel = every reel (YouTube Shorts, Facebook, Instagram, TikTok).',
-    video: ffmpegOf(b.watermark.video, b.files), reel: ffmpegOf(b.watermark.reel, b.files),
-    extras: Object.fromEntries(EXTRAS.map(([k]) => [k, b.extras[k] && b.files[k] ? b.files[k].id : ''])) } }
+    ...pack(b),
+    channels: Object.fromEntries(Object.keys(b.channels || {}).map(id => { const c = forChannel(b, id); return [id, { ...pack(c), primary: c.identity.primary }] })) } }
   s.fileId = await writeJson(w.brand.folderId, 'brand.json', out, s.fileId); s.b = b
 }
 // upload a new file for a slot; the old one is deleted once the new one is safely there

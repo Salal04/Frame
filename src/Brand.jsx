@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import * as B from './brand.js'
 import { setPath } from './config.js'
+import { loadSocial } from './social.js'
+import { ensureChannels } from './channels.js'
 
 // Brand: one kit for every playlist and every platform. Upload the logo once, see exactly how it will look
 // (channel page and on the video), and the backend burns it into each video and reel.
@@ -21,11 +23,12 @@ function Wm({ wm, aspect, url, initials }) {
 }
 
 export default function Brand({ w, run }) {
-  const [s, setS] = useState(null), [b, setB] = useState(null), [ok, setOk] = useState(''), [bg, setBg] = useState('dark'), [zone, setZone] = useState(true)
-  useEffect(() => { run('Opening your brand kit…', async () => { const x = await B.loadBrand(w); setS(x); setB(x.b) }) }, [])
+  const [s, setS] = useState(null), [chs, setChs] = useState([]), [ch, setCh] = useState(''), [all, setB] = useState(null), [ok, setOk] = useState(''), [bg, setBg] = useState('dark'), [zone, setZone] = useState(true)
+  useEffect(() => { run('Opening your brand kit…', async () => { const x = await B.loadBrand(w); setS(x); setB(x.b); setChs(ensureChannels((await loadSocial(w)).cfg).channels) }) }, [])
+  const b = all && B.forChannel(all, ch), own = all?.channels?.[ch], cur = chs.find(c => c.id === ch), pre = ch ? `channels.${ch}.` : ''
   if (!b) return <main className="page"><h2>Brand</h2><p className="muted">Opening your brand kit…</p></main>
 
-  const up = (path, v) => { setB(setPath(b, path, v)); setOk('') }
+  const up = (path, v) => { setB(setPath(all, pre + path, v)); setOk('') }
   const save = next => run('Saving your brand kit…', async () => { await B.saveBrand(w, s, next); setB(next); setOk('Saved to Frame AI / Brand / brand.json') })
   const pick = slot => e => {
     const f = e.target.files[0]; e.target.value = ''
@@ -34,22 +37,34 @@ export default function Brand({ w, run }) {
       if (slot.kind === 'image' && !f.type.startsWith('image/')) throw new Error(`${slot.name} must be a picture (PNG is best).`)
       if (slot.kind === 'video' && !f.type.startsWith('video/')) throw new Error(`${slot.name} must be a video clip.`)
       if (f.size > 200 * 1048576) throw new Error('That file is over 200 MB. Use a smaller one.')
-      const meta = await B.setSlot(w, slot, f, b.files[slot.id]), next = { ...b, files: { ...b.files, [slot.id]: meta } }
+      const meta = await B.setSlot(w, slot, f, ch ? own?.files?.[slot.id] : all.files[slot.id]), next = setPath(all, `${pre}files.${slot.id}`, meta)
       await B.saveBrand(w, s, next); setB(next); setOk('Saved to Frame AI / Brand / brand.json')
     })
   }
   const drop = slot => run(`Removing ${slot.name}…`, async () => {
+    if (ch) {
+      await B.dropFile(own?.files?.[slot.id])
+      const next = structuredClone(all); delete next.channels?.[ch]?.files?.[slot.id]
+      await B.saveBrand(w, s, next); setB(next); return
+    }
     await B.dropFile(b.files[slot.id])
     const files = { ...b.files }; delete files[slot.id]
-    const next = { ...b, files, extras: B.EXTRAS.some(e => e[0] === slot.id) ? { ...b.extras, [slot.id]: false } : b.extras, watermark: { video: { ...b.watermark.video, use: b.watermark.video.use === slot.id ? 'logo' : b.watermark.video.use }, reel: { ...b.watermark.reel, use: b.watermark.reel.use === slot.id ? 'logo' : b.watermark.reel.use } } }
+    const next = { ...all, files, extras: B.EXTRAS.some(e => e[0] === slot.id) ? { ...b.extras, [slot.id]: false } : b.extras, watermark: { video: { ...b.watermark.video, use: b.watermark.video.use === slot.id ? 'logo' : b.watermark.video.use }, reel: { ...b.watermark.reel, use: b.watermark.reel.use === slot.id ? 'logo' : b.watermark.reel.use } } }
     await B.saveBrand(w, s, next); setB(next); setOk('Saved to Frame AI / Brand / brand.json')
   })
 
   return <main className="page"><h2>Brand</h2>
     <p className="muted">One brand kit for every playlist and every platform. Upload the logo and pictures once; Frame AI shows how they will look, and the backend puts the logo on each video and reel. Saved in <b>Frame AI / Brand</b> in your Drive. Files you keep inside one playlist (the Assets tab) are untouched.</p>
 
+    <div className="rail">
+      {[{ id: '', label: 'Main kit', platform: 'used by every channel', color: '#4560e6' }, ...chs].map(c => { const k = all.channels?.[c.id]; return <button key={c.id} className={ch === c.id ? 'on' : ''} style={{ '--c': k?.identity?.primary || c.color }} onClick={() => setCh(c.id)}>
+        <i />{c.label}<small>{!c.id ? c.platform : `${c.platform}, ${k ? 'own look' : 'follows main'}`}</small></button> })}</div>
+    {!chs.length && <p className="hint">Connect channels in Social to give each one its own look.</p>}
+    {cur && <div className="row tight"><span>Changes here apply only to <b>{cur.label}</b>. Anything you leave alone follows the main kit.</span>
+      {own && <button className="ghost sm" onClick={() => { const next = structuredClone(all); delete next.channels[ch]; save(next) }}>Reset to main kit</button>}</div>}
+
     <h3>How it looks</h3>
-    <ChannelPreview b={b} />
+    <ChannelPreview key={ch} b={b} only={cur?.platform} />
 
     <h3>Name and colours</h3>
     <div className="panel">
@@ -63,7 +78,7 @@ export default function Brand({ w, run }) {
       <div className="cols">{PREV.map(([k, l]) => <label key={k}>{l}<input value={b.handles[k]} onChange={e => up(`handles.${k}`, e.target.value)} placeholder="@yourhandle" /></label>)}</div></div>
 
     <h3>Files</h3>
-    <div className="slots">{B.SLOTS.map(slot => <SlotCard key={slot.id} slot={slot} file={b.files[slot.id]} onPick={pick(slot)} onRemove={() => drop(slot)} />)}</div>
+    <div className="slots">{B.SLOTS.map(slot => <SlotCard key={slot.id} slot={slot} file={b.files[slot.id]} onPick={pick(slot)} onRemove={ch && !own?.files?.[slot.id] ? null : () => drop(slot)} />)}</div>
 
     <h3>Your logo on the video</h3>
     <p className="muted">Click a square to choose the corner. Check it on a dark, light and busy picture, because a logo that disappears on one of them is not working.</p>
@@ -77,7 +92,7 @@ export default function Brand({ w, run }) {
     <h3>Also add to complete videos</h3>
     <div className="panel">{B.EXTRAS.map(([k, l]) => <label className="chk" key={k}><input type="checkbox" checked={!!b.extras[k] && !!b.files[k]} disabled={!b.files[k]} onChange={e => up(`extras.${k}`, e.target.checked)} />{l}{!b.files[k] && <small className="muted"> (upload it in Files first)</small>}</label>)}</div>
 
-    <div className="row"><button className="cta sm" onClick={() => save(b)}>Save brand kit</button>{ok && <span className="ok">{ok}</span>}
+    <div className="row"><button className="cta sm" onClick={() => save(all)}>Save brand kit</button>{ok && <span className="ok">{ok}</span>}
       <a className="ghost" target="_blank" rel="noreferrer" href={`https://drive.google.com/drive/folders/${w.brand.folderId}`}>Open Brand folder</a></div>
     <p className="hint">For the backend: <b>brand.json</b> holds the Drive id of every file, plus a <b>backend</b> block with the logo placement already worked out as ffmpeg overlay expressions for videos and for reels. Uploading a file saves straight away; the other edits need Save brand kit.</p>
   </main>
@@ -90,12 +105,12 @@ function SlotCard({ slot, file, onPick, onRemove }) {
     <b>{slot.name}</b><small className="muted">{slot.hint}</small>
     {file && <small>{file.name}{file.link && <> · <a href={file.link} target="_blank" rel="noreferrer">open</a></>}</small>}
     <div className="row tight"><label className="ghost sm">{file ? 'Replace' : 'Upload'}<input type="file" hidden accept={slot.accept} onChange={onPick} /></label>
-      {file && <button className="ghost sm danger" onClick={onRemove}>Remove</button>}</div></div>
+      {file && onRemove && <button className="ghost sm danger" onClick={onRemove}>Remove</button>}</div></div>
 }
 
 // ---------------------------------------------------------------- the channel page, as each platform would show it
-function ChannelPreview({ b }) {
-  const [pf, setPf] = useState('youtube')
+function ChannelPreview({ b, only }) {
+  const [pf, setPf] = useState(only || 'youtube')
   const f = b.files, id = b.identity, avatar = useImg(f.avatar), banner = useImg(f.banner)
   const vUrl = useImg(f[b.watermark.video.use] || f.logo), rUrl = useImg(f[b.watermark.reel.use] || f.logo)
   const name = id.name || 'Your channel name', handle = '@' + (b.handles[pf] || 'yourhandle').replace(/^@/, ''), ini = initialsOf(id.name)
